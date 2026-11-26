@@ -6,7 +6,12 @@ Dispatching multiple drivers involves many repetitive, tedious tasks: finding lo
 Calls often go unanswered because of workload or unavailability. The dispatcher may also not be fluent in the language the caller speaks.
 
 ## 2. Overview
-The Trucking Dispatch AI Assistant is an AI-powered application for fleet dispatchers and self-dispatching owner-operators that streamlines trucking operations.
+Dispatch Assistant is a web app for small-fleet dispatchers and self-dispatching
+owner-operators. It turns rate confirmations into structured loads (extracted by AI,
+confirmed by the dispatcher), keeps loads, drivers, trucks and their documents in one
+place, and makes everything searchable by keyword or meaning. A built-in assistant
+answers questions about the operation, like "Which drivers are free Monday?" or
+"What are the detention terms on load 48213?", using only data the user can access.
 
 Phasing: The MVP targets the dispatcher's desk workload: data entry, search and load management. Missed calls and language barriers are addressed in a later phase with the phone agent and multilingual support (section 6).
 
@@ -25,6 +30,7 @@ Phasing: The MVP targets the dispatcher's desk workload: data entry, search and 
 
 ## 4. Scope
 ### MVP
+(this is for the dispatch view)
 - Rate con extraction with human review
 - Hybrid search (keyword + semantic)
 - App agent, read-only: answers questions and drafts messages but takes no write actions
@@ -57,8 +63,18 @@ Phasing: The MVP targets the dispatcher's desk workload: data entry, search and 
 ## 6. Access Control
 Access is role-based. Users get roles, roles grant actions, and every request is limited to the records the user may see.
 
-- Roles: driver and dispatcher, stored in users, roles and user_roles. A user who picks "both" at registration gets both roles.
-- Permissions: each role maps to named actions (e.g. loads.assign, brokers.manage), defined in code for now. Routes check actions, never role names, so permissions can later move to the database without route changes.
+- **Roles:** dispatcher and driver, stored in `users`, `roles` and `user_roles`. A user who picks "both" at registration gets both roles.
+- **Permissions:** each role maps to named actions (e.g. `loads.create`, `loads.assign`, `documents.upload`), defined in code for now. Routes check actions, never role names, so permissions can later move to the database without route changes.
+- **Combined roles:** driver permissions are a subset of dispatcher permissions. A user with both roles gets the union, which is effectively dispatcher access.
+- **Data scope:**
+  - **Dispatcher:** all data in their organization.
+  - **Driver:** only data associated with them: loads assigned to them, their own driver record, documents linked to those, and documents they uploaded.
+- **Loads:** only users with dispatcher permissions can create loads.
+- **Brokers:** no direct UI. Brokers are created or matched by MC number during rate con extraction and are visible only through the loads that reference them.
+- **Documents:** company folders are managed by dispatchers. only dispatchers can caret and amang folders for now..
+- **Conversations:** agent conversations are private to the user who created them.
+- **Agent:** the agent acts with the requesting user's permissions and data scope. Search and retrieval apply the same scope before results are ranked.
+- **Organizations:** all data belongs to one organization, and every query is filtered by `organization_id`. The MVP supports one dispatcher per organization, but the schema supports multiple users per organization.
 
 ## 7.tech stack
 
@@ -85,6 +101,6 @@ Access is role-based. Users get roles, roles grant actions, and every request is
 
 
 
-### 8.1 High-Level Architecture
+### 8 High-Level Architecture
 
 ![High-level architecture: Next.js frontend, FastAPI backend with LangGraph agent, PostgreSQL + pgvector, OpenAI, and future voice assistant](images/architecture.png)
