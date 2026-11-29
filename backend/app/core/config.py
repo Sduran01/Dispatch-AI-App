@@ -9,7 +9,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -39,8 +39,10 @@ class Settings(BaseSettings):
     s3_secret_access_key: SecretStr | None = None
 
     # Browser origins allowed to call the API with credentials (httpOnly cookies).
-    # Also used by the CSRF check on state-changing requests.
-    cors_origins: list[str] = ["http://localhost:3000"]
+    # Also used by the CSRF check on state-changing requests. Required, with no
+    # default, so a deployment that forgets it fails at startup instead of trusting
+    # a development origin.
+    cors_origins: list[str] = Field(min_length=1)
 
     # Auth
     jwt_secret: SecretStr = Field(min_length=32)
@@ -48,6 +50,14 @@ class Settings(BaseSettings):
     refresh_token_ttl_days: int = 30
     # Secure cookies require HTTPS; disable only for local HTTP development.
     cookie_secure: bool = True
+
+    @field_validator("cors_origins")
+    @classmethod
+    def check_cors_origins(cls, origins: list[str]) -> list[str]:
+        # A wildcard with credentials would let any site read authenticated responses.
+        if "*" in origins:
+            raise ValueError("CORS_ORIGINS must list explicit origins; '*' is not allowed")
+        return [origin.rstrip("/") for origin in origins]
 
 
 @lru_cache

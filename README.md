@@ -93,6 +93,10 @@ uv run uvicorn app.main:app --reload
 
 The backend reads its settings from the repository-root `.env`.
 
+`CORS_ORIGINS` is required. It lists the browser origins that may call the API with cookies, and the CSRF check rejects `POST`, `PUT`, `PATCH`, and `DELETE` requests from any other origin. The development value in `.env.example` allows the frontend (`http://localhost:3000`) and Swagger UI, which the API serves itself (`http://localhost:8000` and `http://127.0.0.1:8000`). In production, list only the deployed frontend origin. `*` is rejected.
+
+When testing in Swagger UI, use the same host throughout (`localhost` or `127.0.0.1`), because cookies are stored per host. Access tokens last 15 minutes; call `POST /api/auth/refresh` to get a new one.
+
 Run tests and lint:
 
 ```bash
