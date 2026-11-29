@@ -34,7 +34,13 @@ docker compose up -d
 docker compose ps
 ```
 
-Wait until PostgreSQL is healthy.
+This starts:
+
+- `postgres`: PostgreSQL 17 with pgvector.
+- `storage`: [RustFS](https://github.com/rustfs/rustfs), an S3-compatible object store used for documents during local development. Deployed environments use Amazon S3; the application code is the same. Its web console is at <http://localhost:9001>, and you sign in with `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` from `.env`.
+- `storage-init`: a one-shot AWS CLI job that creates the `S3_BUCKET` bucket if it does not exist, then exits.
+
+Wait until `postgres` and `storage` are healthy and `storage-init` has exited with code 0.
 
 ### 4. Apply database migrations
 
@@ -52,7 +58,32 @@ This enables pgvector and creates the full application schema (tables, constrain
 - Database: Defined in `.env`
 - Credentials: Defined in `.env`
 
-### 6. Stop the infrastructure
+### 6. Run the backend
+
+```bash
+cd backend
+uv sync
+uv run uvicorn app.main:app --reload
+```
+
+- API: <http://localhost:8000>
+- Interactive docs: <http://localhost:8000/docs>
+- Readiness check (database and storage): <http://localhost:8000/health/ready>
+
+The backend reads its settings from the repository-root `.env`.
+
+Run tests and lint:
+
+```bash
+cd backend
+uv run pytest
+uv run ruff check .
+uv run ruff format .
+```
+
+Tests use the local Docker services, so start them and apply migrations first.
+
+### 7. Stop the infrastructure
 
 ```bash
 docker compose down

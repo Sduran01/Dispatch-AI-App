@@ -76,6 +76,13 @@ Access is role-based. Users are assigned roles, roles grant permissions, and eve
 
 - **Roles:** Dispatcher and driver, stored in `users`, `roles`, and `user_roles`. A user who selects both at registration receives both roles.
 
+- **Registration:** At registration, a user selects dispatcher, driver, or both.
+  - **Dispatcher or both:** A new organization is created, and the user becomes its dispatcher. This covers owner-operators who dispatch themselves and dispatchers who run a fleet.
+  - **Driver:** The user joins an existing organization with that organization's join code. The code is entered during registration, or arrives pre-filled through an invite link the dispatcher shares, since the link contains the code. Both paths behave the same.
+  - **Approval:** A driver who registers with a join code is created in that organization with a pending status and cannot log in until a dispatcher approves the request. The dispatcher approves or rejects each request. On approval, the user is linked to an existing driver record or a new one is created.
+  - **Join codes:** Each organization has one join code. Dispatchers can view and regenerate it; regenerating makes the previous code and its invite links stop working. Organizations are not listed or searchable.
+  - **Later:** Personal single-use invitations and email verification.
+
 - **Permissions:** Each role maps to named actions (e.g., `loads.create`, `loads.assign`, `documents.upload`), defined in application code for now. Routes check permissions rather than role names, allowing permissions to move to the database later without requiring route changes.
 
 - **Combined roles:** Driver permissions are a subset of dispatcher permissions. A user with both roles receives the union of their permissions, which is effectively dispatcher access.
@@ -107,6 +114,7 @@ Access is role-based. Users are assigned roles, roles grant permissions, and eve
 | Authentication | JWT access tokens with rotating refresh tokens (hashed refresh tokens stored in PostgreSQL) | |
 | Database | PostgreSQL, Psycopg, dbmate | |
 | Search | PostgreSQL full-text search (`tsvector`) and pgvector | |
+| Document storage | Amazon S3 (RustFS as the S3-compatible store for local development) | |
 | Agent | LangGraph | |
 | LLM | OpenAI API | Model routing |
 | Voice AI | — | OpenAI Audio API / Pipecat |
