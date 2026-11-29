@@ -3,11 +3,7 @@ from collections.abc import Callable
 import psycopg
 from fastapi.testclient import TestClient
 
-from tests.conftest import login, register_dispatcher, register_driver
-
-
-def error_code(response) -> str:
-    return response.json()["error"]["code"]
+from tests.conftest import error_code, login, register_dispatcher, register_driver
 
 
 def setup_pending_driver(

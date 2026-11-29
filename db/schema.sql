@@ -1,7 +1,7 @@
 \restrict dbmate
 
 -- Dumped from database version 17.12 (Debian 17.12-1.pgdg12+1)
--- Dumped by pg_dump version 17.12 (Postgres.app)
+-- Dumped by pg_dump version 17.12 (Debian 17.12-1.pgdg12+1)
 
 SET statement_timeout = 0;
 SET lock_timeout = 0;
@@ -459,6 +459,7 @@ CREATE TABLE public.trucks (
     is_active boolean DEFAULT true NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT trucks_equipment_type_check CHECK ((equipment_type = ANY (ARRAY['dry_van'::text, 'reefer'::text, 'flatbed'::text, 'step_deck'::text, 'power_only'::text, 'box_truck'::text, 'hotshot'::text, 'other'::text]))),
     CONSTRAINT trucks_unit_number_check CHECK ((btrim(unit_number) <> ''::text))
 );
 
@@ -1174,4 +1175,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261129065404'),
     ('20261129065405'),
     ('20261129065406'),
-    ('20261129115305');
+    ('20261129115305'),
+    ('20261129180000');

@@ -12,6 +12,8 @@ from enum import StrEnum
 class Permission(StrEnum):
     ORGANIZATION_MANAGE = "organization.manage"
     MEMBERS_MANAGE = "members.manage"
+    TRUCKS_MANAGE = "trucks.manage"
+    DRIVERS_MANAGE = "drivers.manage"
 
 
 ROLE_PERMISSIONS: dict[str, frozenset[Permission]] = {

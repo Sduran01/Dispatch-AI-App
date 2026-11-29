@@ -8,16 +8,16 @@
 - Backend scaffold: FastAPI, Psycopg connection pool, settings, health checks, and pytest against a dedicated test database.
 - Local document storage: RustFS (S3-compatible) in Docker Compose. It replaced MinIO, whose Docker images are no longer published. Amazon S3 is used when deployed.
 - Auth and registration: dispatcher/driver/both registration, join codes, dispatcher approval, and JWT with rotating refresh tokens in httpOnly cookies. See `docs/api-design.md`.
+- Trucks and drivers: list, create, update, deactivate, and reactivate, scoped to the organization. Deactivation is blocked by active loads and disables a driver-only login. Drivers can read their own record.
 
 **Next slices, in order**
 
-1. Trucks and drivers: list, create, update, and deactivate, scoped to the organization.
-2. Loads and stops: created in one transaction, with status rules, assignment rules, and the driver data scope.
-3. Documents: S3 upload through presigned URLs, document links, and soft delete.
-4. Rate confirmation extraction with human review.
-5. Hybrid search: full-text and pgvector.
-6. Read-only application agent (LangGraph).
-7. Frontend (Next.js).
+1. Loads and stops: created in one transaction, with status rules, assignment rules, and the driver data scope.
+2. Documents: S3 upload through presigned URLs, document links, and soft delete.
+3. Rate confirmation extraction with human review.
+4. Hybrid search: full-text and pgvector.
+5. Read-only application agent (LangGraph).
+6. Frontend (Next.js).
 
 Each slice is planned and approved before implementation. API conventions and permissions are recorded in `docs/api-design.md`.
 

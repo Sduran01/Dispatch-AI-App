@@ -117,3 +117,27 @@ async def delete_pending(conn: AsyncConnection, organization_id: int, user_id: i
         (user_id, organization_id),
     )
     return cur.rowcount == 1
+
+
+async def get_role_names(conn: AsyncConnection, organization_id: int, user_id: int) -> list[str]:
+    cur = await conn.execute(
+        """
+        SELECT r.name
+        FROM users u
+        JOIN user_roles ur ON ur.user_id = u.id
+        JOIN roles r ON r.id = ur.role_id
+        WHERE u.id = %s AND u.organization_id = %s
+        ORDER BY r.name
+        """,
+        (user_id, organization_id),
+    )
+    return [row["name"] for row in await cur.fetchall()]
+
+
+async def set_active(
+    conn: AsyncConnection, organization_id: int, user_id: int, is_active: bool
+) -> None:
+    await conn.execute(
+        "UPDATE users SET is_active = %s WHERE id = %s AND organization_id = %s",
+        (is_active, user_id, organization_id),
+    )

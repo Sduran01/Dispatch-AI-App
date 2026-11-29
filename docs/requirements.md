@@ -135,8 +135,8 @@ Access is role-based. Users are assigned roles, roles grant permissions, and eve
 Use `is_active = false` rather than hard deletion.
 
 - **Users:** Deactivated users cannot log in. Their historical records, including loads created, documents uploaded, and conversations, are preserved. Reactivate existing accounts instead of re-registering. Email addresses remain unique. Exception: a rejected join request is deleted, because a pending account never had access and owns no records.
-- **Drivers:** Inactive drivers are hidden from assignment pickers and cannot receive new assignments but remain associated with historical loads.
-- **Trucks:** Inactive trucks are hidden from assignment pickers and cannot receive new assignments but remain associated with historical loads.
+- **Drivers:** Inactive drivers are hidden from assignment pickers and cannot receive new assignments but remain associated with historical loads. A driver on an active load (`booked`, `dispatched`, or `in_transit`) cannot be deactivated until the load is reassigned or completed. Deactivating a driver clears their current truck. If the driver's linked account holds only the driver role, the account is deactivated as well and signed out everywhere. Reactivating the driver restores it. Accounts that also hold the dispatcher role are not affected.
+- **Trucks:** Inactive trucks are hidden from assignment pickers and cannot receive new assignments but remain associated with historical loads. A truck on an active load cannot be deactivated. Deactivating a truck unassigns it from any driver whose current truck it is. Unit numbers stay reserved by inactive trucks; reactivate the truck instead of creating a new one.
 
 ### 9.2 Soft Deletion and Archiving
 

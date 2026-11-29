@@ -114,3 +114,26 @@ def register_driver(client: TestClient, join_code: str, email: str = "driver@exa
 
 def login(client: TestClient, email: str, password: str = PASSWORD):
     return client.post("/api/auth/login", json={"email": email, "password": password})
+
+
+def error_code(response) -> str:
+    return response.json()["error"]["code"]
+
+
+def insert_load(
+    db: psycopg.Connection,
+    *,
+    driver_id: int | None = None,
+    truck_id: int | None = None,
+    status: str = "booked",
+) -> int:
+    """Insert a load directly (the loads API is not built yet) in the organization of the
+    first dispatcher user."""
+    return db.execute(
+        """
+        INSERT INTO loads (organization_id, load_number, status, driver_id, truck_id, created_by)
+        SELECT organization_id, 'L-1', %s, %s, %s, id FROM users ORDER BY id LIMIT 1
+        RETURNING id
+        """,
+        (status, driver_id, truck_id),
+    ).fetchone()["id"]

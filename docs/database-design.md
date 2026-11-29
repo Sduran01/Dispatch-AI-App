@@ -100,6 +100,7 @@ Users, drivers, and trucks are deactivated, not deleted, so RESTRICT preserves h
 - `messages.role`: `user`, `assistant`, `system`, `tool`.
 - `roles.name`: `dispatcher`, `driver` (seeded by migration).
 - `users.status`: `pending`, `active` (default `active`).
+- `trucks.equipment_type` (nullable): `dry_van`, `reefer`, `flatbed`, `step_deck`, `power_only`, `box_truck`, `hotshot`, `other` (migration `20261129180000`, `trucks_equipment_type_check`). It was free text before; a fixed list lets search and the agent filter by equipment.
 - `organizations.join_code`: 8 characters from `A–Z` and `2–9` without the look-alikes `O`, `0`, `I`, `1` (`CHECK (join_code ~ '^[A-HJ-NP-Z2-9]{8}$')`).
 
 ### 6.5 Additions and Changes to the ER Diagram
@@ -126,6 +127,13 @@ Users, drivers, and trucks are deactivated, not deleted, so RESTRICT preserves h
 - `drivers.current_truck_id` is not unique, because team drivers may share a truck.
 - Each load having at least one pickup and one delivery stop is enforced by the service layer, with the load and its stops written in one transaction.
 - Inactive drivers and trucks cannot receive assignments, an organization has one dispatcher in the MVP, and a driver's linked user must hold the driver role. All are enforced in the service layer.
+- Deactivation side effects, enforced in the service layer:
+  - A driver or truck on a `booked`, `dispatched`, or `in_transit` load cannot be deactivated.
+  - Deactivating a truck clears `drivers.current_truck_id` wherever it points to that truck.
+  - Deactivating a driver clears their `current_truck_id`.
+  - Deactivating a driver deactivates the linked user (`users.is_active`) and revokes their refresh tokens when the user holds only the driver role. Reactivating restores it.
+  - Deactivation locks the row `FOR UPDATE`, which conflicts with the `FOR KEY SHARE` lock that foreign-key inserts take and with the `FOR SHARE` lock used when assigning a truck. Concurrent assignments therefore wait for the deactivation. Load assignment (next slice) must also check `is_active` under a `FOR SHARE` lock.
+- VINs are format-checked by the API (17 characters, no `I`/`O`/`Q`, uppercase) but not unique.
 - Driver availability is derived from active loads and stop windows. There is no availability table in the MVP.
 - Broker rows are global. Org-facing flows only insert or match brokers and never edit shared broker data; per-load broker contacts are stored on `loads`.
 

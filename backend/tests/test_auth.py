@@ -24,7 +24,12 @@ def test_register_dispatcher_creates_organization_and_logs_in(client: TestClient
     assert body["status"] == "active"
     assert body["user"]["roles"] == ["dispatcher"]
     assert body["user"]["organization"]["name"] == "Dana Freight"
-    assert set(body["user"]["permissions"]) == {"members.manage", "organization.manage"}
+    assert set(body["user"]["permissions"]) == {
+        "drivers.manage",
+        "members.manage",
+        "organization.manage",
+        "trucks.manage",
+    }
     assert "access_token" in response.cookies
     assert "refresh_token" in response.cookies
     assert client.get("/api/auth/me").status_code == 200

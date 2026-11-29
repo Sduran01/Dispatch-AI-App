@@ -22,11 +22,11 @@ Validation errors (`422`) also include `details`, a list of `{loc, msg, type}`.
 
 | Status | Meaning | Example codes |
 |---|---|---|
-| 400 | Request is well-formed but not acceptable | `invalid_join_code`, `driver_not_linkable` |
+| 400 | Request is well-formed but not acceptable | `invalid_join_code`, `driver_not_linkable`, `truck_not_assignable`, `driver_inactive` |
 | 401 | Not authenticated, or session invalid | `not_authenticated`, `invalid_credentials`, `session_expired`, `session_revoked` |
 | 403 | Authenticated but not allowed | `forbidden`, `account_pending`, `account_inactive`, `csrf_origin_rejected` |
 | 404 | Not found, or outside the caller's organization | `not_found` |
-| 409 | Conflicts with existing data | `email_taken`, `usdot_taken` |
+| 409 | Conflicts with existing data | `email_taken`, `usdot_taken`, `unit_number_taken`, `truck_has_active_loads`, `driver_has_active_loads` |
 | 422 | Request validation failed | `validation_error` |
 
 ## 2. Authentication
@@ -54,6 +54,10 @@ Permissions are defined in code (`backend/app/core/permissions.py`), and routes 
 |---|:-:|:-:|---|
 | `organization.manage` | ✓ | | View and regenerate the organization's join code |
 | `members.manage` | ✓ | | List, approve, and reject driver join requests |
+| `trucks.manage` | ✓ | | List, create, update, deactivate, and reactivate trucks |
+| `drivers.manage` | ✓ | | List, create, update, deactivate, and reactivate driver records |
+
+Some endpoints are limited by data scope instead of a permission. For example, `GET /api/drivers/me` returns the caller's own driver record to any authenticated user who has one.
 
 Later features add their own permissions here, such as `loads.create` and `documents.upload`.
 
@@ -79,6 +83,38 @@ Later features add their own permissions here, such as `loads.create` and `docum
 | GET | `/join-requests` | `members.manage` | Lists the organization's pending driver accounts. |
 | POST | `/join-requests/{user_id}/approve` | `members.manage` | Optional body `{driver_id}` links an existing active, unlinked driver record. Without it, a new driver record is created. Activates the account. |
 | POST | `/join-requests/{user_id}/reject` | `members.manage` | Deletes the pending account, which frees the email (`204`). |
+
+### 4.3 Trucks (`/api/trucks`)
+
+All endpoints require `trucks.manage`. Trucks are deactivated, never deleted.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `` | Lists trucks ordered by unit number. `?status=active` (default), `inactive`, or `all`. |
+| POST | `` | Creates a truck (`201`). `unit_number` is required; `vin`, `plate`, and `equipment_type` are optional. A unit number already used in the organization, even by an inactive truck, returns `409 unit_number_taken`. |
+| GET | `/{truck_id}` | Returns one truck. |
+| PATCH | `/{truck_id}` | Partial update. Omitted fields are unchanged, and `null` clears `vin`, `plate`, or `equipment_type`. |
+| POST | `/{truck_id}/deactivate` | Hides the truck from assignment and clears it as any driver's current truck. A truck on a `booked`, `dispatched`, or `in_transit` load returns `409 truck_has_active_loads`. Idempotent. |
+| POST | `/{truck_id}/reactivate` | Makes the truck assignable again. Idempotent. |
+
+- `vin` is uppercased and must be 17 characters without `I`, `O`, or `Q`. It is not unique.
+- `equipment_type` is one of `dry_van`, `reefer`, `flatbed`, `step_deck`, `power_only`, `box_truck`, `hotshot`, `other`.
+
+### 4.4 Drivers (`/api/drivers`)
+
+Drivers are deactivated, never deleted. A driver record is linked to a user account only by approving a join request (§4.2).
+
+| Method | Path | Permission | Description |
+|---|---|---|---|
+| GET | `/me` | Authenticated | The caller's own driver record, with their current truck. `404` if no driver record is linked to the account. |
+| GET | `` | `drivers.manage` | Lists drivers ordered by name. `?status=active` (default), `inactive`, or `all`. |
+| POST | `` | `drivers.manage` | Creates a driver record without a user account (`201`). `full_name` is required; `phone`, `cdl_number`, and `current_truck_id` are optional. |
+| GET | `/{driver_id}` | `drivers.manage` | Returns one driver. |
+| PATCH | `/{driver_id}` | `drivers.manage` | Partial update. `null` clears `phone`, `cdl_number`, or `current_truck_id`. The truck must be active and in the organization (`400 truck_not_assignable`), and an inactive driver cannot be given a truck (`400 driver_inactive`). Team drivers may share a truck. |
+| POST | `/{driver_id}/deactivate` | `drivers.manage` | Hides the driver from assignment and clears their current truck. If the linked account holds only the driver role, it is deactivated too and all its sessions are revoked. A driver on a `booked`, `dispatched`, or `in_transit` load returns `409 driver_has_active_loads`. Idempotent. |
+| POST | `/{driver_id}/reactivate` | `drivers.manage` | Reactivates the driver and a driver-only linked account. The person signs in again. Idempotent. |
+
+Driver responses include `user_id` (the linked account, or `null`) and `current_truck` (`{id, unit_number}` or `null`). The join-request approval screen can offer records that are active and have `user_id = null`.
 
 ## 5. Deferred
 
