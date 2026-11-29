@@ -1,0 +1,27 @@
+"""Role-to-permission mapping.
+
+Permissions are defined in code for the MVP (requirements §6). Routes check
+permissions, never role names, so this mapping can move to the database later
+without changing routes. Driver permissions are a subset of dispatcher
+permissions; a user with several roles receives the union.
+"""
+
+from enum import StrEnum
+
+
+class Permission(StrEnum):
+    ORGANIZATION_MANAGE = "organization.manage"
+    MEMBERS_MANAGE = "members.manage"
+
+
+ROLE_PERMISSIONS: dict[str, frozenset[Permission]] = {
+    "dispatcher": frozenset(Permission),
+    "driver": frozenset(),
+}
+
+
+def permissions_for(roles: list[str]) -> frozenset[Permission]:
+    granted: set[Permission] = set()
+    for role in roles:
+        granted |= ROLE_PERMISSIONS.get(role, frozenset())
+    return frozenset(granted)

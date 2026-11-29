@@ -81,7 +81,15 @@ uv run ruff check .
 uv run ruff format .
 ```
 
-Tests use the local Docker services, so start them and apply migrations first.
+Tests use the local Docker services and a separate test database (`TEST_DATABASE_URL` in `.env`), which is truncated before each test. Your development data is never touched. Create and migrate it once, and again after adding migrations:
+
+```bash
+set -a && . ./.env && set +a
+docker compose exec postgres createdb -U "$POSTGRES_USER" "${POSTGRES_DB}_test"   # first time only
+dbmate --url "$TEST_DATABASE_URL" --no-dump-schema up
+```
+
+The test fixtures refuse to run unless the test database name ends in `_test`.
 
 ### 7. Stop the infrastructure
 

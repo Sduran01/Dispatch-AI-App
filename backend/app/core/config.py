@@ -9,7 +9,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -39,7 +39,15 @@ class Settings(BaseSettings):
     s3_secret_access_key: SecretStr | None = None
 
     # Browser origins allowed to call the API with credentials (httpOnly cookies).
+    # Also used by the CSRF check on state-changing requests.
     cors_origins: list[str] = ["http://localhost:3000"]
+
+    # Auth
+    jwt_secret: SecretStr = Field(min_length=32)
+    access_token_ttl_minutes: int = 15
+    refresh_token_ttl_days: int = 30
+    # Secure cookies require HTTPS; disable only for local HTTP development.
+    cookie_secure: bool = True
 
 
 @lru_cache

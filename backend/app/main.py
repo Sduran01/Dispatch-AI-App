@@ -6,9 +6,11 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.csrf import OriginCheckMiddleware
 from app.api.router import api_router, root_router
 from app.core.config import get_settings
 from app.core.db import create_pool
+from app.core.errors import register_exception_handlers
 from app.core.storage import create_s3_client
 
 
@@ -35,6 +37,10 @@ def create_app() -> FastAPI:
         redoc_url=None,
         openapi_url=None if settings.app_env == "production" else "/openapi.json",
     )
+    register_exception_handlers(app)
+    # Added first so it runs after CORS (Starlette runs the last-added middleware first),
+    # which lets CORS preflight requests through untouched.
+    app.add_middleware(OriginCheckMiddleware, allowed_origins=settings.cors_origins)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,

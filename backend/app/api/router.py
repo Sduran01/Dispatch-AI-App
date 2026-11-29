@@ -2,13 +2,11 @@
 
 from fastapi import APIRouter
 
-from app.api.routes import health
+from app.api.routes import auth, health, organization
 
 api_router = APIRouter(prefix="/api")
-
-# Feature routers (auth, organizations, drivers, trucks, loads, documents, search,
-# conversations) are added here, e.g.:
-# api_router.include_router(auth.router, prefix="/auth")
+api_router.include_router(auth.router, prefix="/auth")
+api_router.include_router(organization.router, prefix="/organization")
 
 root_router = APIRouter()
 root_router.include_router(health.router)

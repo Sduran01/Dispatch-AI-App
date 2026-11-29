@@ -99,6 +99,8 @@ Users, drivers, and trucks are deactivated, not deleted, so RESTRICT preserves h
 - `documents.status`: `uploaded`, `processing`, `processed`, `failed` (default `uploaded`).
 - `messages.role`: `user`, `assistant`, `system`, `tool`.
 - `roles.name`: `dispatcher`, `driver` (seeded by migration).
+- `users.status`: `pending`, `active` (default `active`).
+- `organizations.join_code`: 8 characters from `A–Z` and `2–9` without the look-alikes `O`, `0`, `I`, `1` (`CHECK (join_code ~ '^[A-HJ-NP-Z2-9]{8}$')`).
 
 ### 6.5 Additions and Changes to the ER Diagram
 
@@ -110,6 +112,13 @@ Users, drivers, and trucks are deactivated, not deleted, so RESTRICT preserves h
 - `load_stops (load_id, stop_order)` is unique and `DEFERRABLE INITIALLY IMMEDIATE`, so stops can be reordered within a single transaction.
 - `document_links` has `CHECK (num_nonnulls(load_id, driver_id, truck_id) = 1)` and `UNIQUE NULLS NOT DISTINCT (document_id, load_id, driver_id, truck_id)`, which together prevent duplicate associations.
 - `document_chunks.tsv` is generated with `to_tsvector('english', content)`.
+
+### 6.5.1 Registration and Membership (migration `20261129115305`)
+
+- `organizations.join_code` (`NOT NULL`, unique) is the code drivers use to request to join. The application generates it, and regenerating overwrites it, so the old code and its invite links stop working.
+- `users.status` is `pending` for drivers awaiting dispatcher approval and `active` otherwise. It is separate from `is_active` (deactivation). Signing in requires `status = 'active' AND is_active`.
+- A partial index `users (organization_id) WHERE status = 'pending'` serves the dispatcher's list of join requests.
+- **Deletion exception:** rejecting a join request deletes the pending `users` row; its `user_roles` rows go with it through CASCADE. This is the only case where users are deleted. A pending user cannot sign in, so they own no loads, documents, conversations, or sessions, and no RESTRICT foreign key can block the delete.
 
 ### 6.6 Intentionally Not Enforced in the Database
 

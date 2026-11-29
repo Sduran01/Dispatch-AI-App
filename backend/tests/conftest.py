@@ -1,19 +1,116 @@
 """Shared test fixtures.
 
-Tests run against the local Docker services (PostgreSQL and RustFS). Start them with
-``docker compose up -d`` and apply migrations with ``dbmate migrate`` first.
+Tests run against the local Docker services and a dedicated test database
+(TEST_DATABASE_URL), which is truncated before each test. Setup:
+
+    docker compose up -d
+    dbmate --url "$TEST_DATABASE_URL" --no-dump-schema up
 """
 
-from collections.abc import Iterator
+import os
+from collections.abc import Callable, Iterator
+from pathlib import Path
 
+import psycopg
 import pytest
-from fastapi.testclient import TestClient
+from dotenv import dotenv_values
+from psycopg.conninfo import conninfo_to_dict
+from psycopg.rows import dict_row
 
-from app.main import app
+REPO_ROOT = Path(__file__).resolve().parents[2]
+_env_file = dotenv_values(REPO_ROOT / ".env")
+
+TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL") or _env_file.get("TEST_DATABASE_URL")
+if not TEST_DATABASE_URL:
+    raise RuntimeError("TEST_DATABASE_URL is not set (see .env.example).")
+if not str(conninfo_to_dict(TEST_DATABASE_URL).get("dbname", "")).endswith("_test"):
+    # Safety: tests truncate tables, so never point them at a non-test database.
+    raise RuntimeError("TEST_DATABASE_URL must point to a database whose name ends in '_test'.")
+
+# Configure the app for tests before it is imported. Real environment variables
+# take precedence over the .env file in pydantic-settings.
+os.environ["DATABASE_URL"] = TEST_DATABASE_URL
+os.environ["APP_ENV"] = "test"
+os.environ["COOKIE_SECURE"] = "false"  # TestClient talks plain HTTP.
+os.environ["CORS_ORIGINS"] = '["http://localhost:3000"]'
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app.main import app  # noqa: E402
+
+DATA_TABLES = (
+    "messages, conversations, document_chunks, document_links, documents, load_stops, loads, "
+    "brokers, drivers, trucks, refresh_tokens, user_roles, users, organizations"
+)
+
+PASSWORD = "correct-horse-battery"
 
 
 @pytest.fixture
-def client() -> Iterator[TestClient]:
-    # The context manager runs the application lifespan (pool + S3 client).
-    with TestClient(app) as test_client:
-        yield test_client
+def db() -> Iterator[psycopg.Connection]:
+    """Direct autocommit connection to the test database for setup and assertions."""
+    with psycopg.connect(TEST_DATABASE_URL, autocommit=True, row_factory=dict_row) as conn:
+        yield conn
+
+
+@pytest.fixture(autouse=True)
+def clean_database(db: psycopg.Connection) -> None:
+    # Reference data (roles) and schema_migrations are preserved.
+    db.execute(f"TRUNCATE {DATA_TABLES} RESTART IDENTITY CASCADE")  # noqa: S608
+
+
+@pytest.fixture
+def make_client() -> Iterator[Callable[[], TestClient]]:
+    """Create independent clients (separate cookie jars), one per simulated browser."""
+    clients: list[TestClient] = []
+
+    def factory() -> TestClient:
+        client = TestClient(app)
+        client.__enter__()  # Run the application lifespan (pool + S3 client).
+        clients.append(client)
+        return client
+
+    yield factory
+    for client in clients:
+        client.__exit__(None, None, None)
+
+
+@pytest.fixture
+def client(make_client: Callable[[], TestClient]) -> TestClient:
+    return make_client()
+
+
+def register_dispatcher(
+    client: TestClient,
+    email: str = "dispatcher@example.com",
+    usdot_number: str = "1000001",
+    account_type: str = "dispatcher",
+):
+    return client.post(
+        "/api/auth/register",
+        json={
+            "email": email,
+            "password": PASSWORD,
+            "full_name": "Dana Dispatcher",
+            "account_type": account_type,
+            "organization": {"name": "Dana Freight", "usdot_number": usdot_number},
+        },
+    )
+
+
+def register_driver(client: TestClient, join_code: str, email: str = "driver@example.com"):
+    return client.post(
+        "/api/auth/register",
+        json={
+            "email": email,
+            "password": PASSWORD,
+            "full_name": "Drew Driver",
+            "phone": "555-0100",
+            "account_type": "driver",
+            "join_code": join_code,
+        },
+    )
+
+
+def login(client: TestClient, email: str, password: str = PASSWORD):
+    return client.post("/api/auth/login", json={"email": email, "password": password})

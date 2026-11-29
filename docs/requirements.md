@@ -77,10 +77,11 @@ Access is role-based. Users are assigned roles, roles grant permissions, and eve
 - **Roles:** Dispatcher and driver, stored in `users`, `roles`, and `user_roles`. A user who selects both at registration receives both roles.
 
 - **Registration:** At registration, a user selects dispatcher, driver, or both.
-  - **Dispatcher or both:** A new organization is created, and the user becomes its dispatcher. This covers owner-operators who dispatch themselves and dispatchers who run a fleet.
+  - **Dispatcher or both:** A new organization is created, and the user becomes its dispatcher. This covers owner-operators who dispatch themselves and dispatchers who run a fleet. A user who selects both also gets their own driver record, linked to their account.
   - **Driver:** The user joins an existing organization with that organization's join code. The code is entered during registration, or arrives pre-filled through an invite link the dispatcher shares, since the link contains the code. Both paths behave the same.
-  - **Approval:** A driver who registers with a join code is created in that organization with a pending status and cannot log in until a dispatcher approves the request. The dispatcher approves or rejects each request. On approval, the user is linked to an existing driver record or a new one is created.
+  - **Approval:** A driver who registers with a join code is created in that organization with a pending status and cannot log in until a dispatcher approves the request. The dispatcher approves or rejects each request. On approval, the user is linked to an existing driver record or a new one is created. Rejecting a request deletes the pending account, so the person can register again with the correct code.
   - **Join codes:** Each organization has one join code. Dispatchers can view and regenerate it; regenerating makes the previous code and its invite links stop working. Organizations are not listed or searchable.
+  - **Sessions:** Users stay signed in for 30 days since their last activity. Sessions can be ended on one device (logout) or on all devices.
   - **Later:** Personal single-use invitations and email verification.
 
 - **Permissions:** Each role maps to named actions (e.g., `loads.create`, `loads.assign`, `documents.upload`), defined in application code for now. Routes check permissions rather than role names, allowing permissions to move to the database later without requiring route changes.
@@ -133,7 +134,7 @@ Access is role-based. Users are assigned roles, roles grant permissions, and eve
 
 Use `is_active = false` rather than hard deletion.
 
-- **Users:** Deactivated users cannot log in. Their historical records, including loads created, documents uploaded, and conversations, are preserved. Reactivate existing accounts instead of re-registering. Email addresses remain unique.
+- **Users:** Deactivated users cannot log in. Their historical records, including loads created, documents uploaded, and conversations, are preserved. Reactivate existing accounts instead of re-registering. Email addresses remain unique. Exception: a rejected join request is deleted, because a pending account never had access and owns no records.
 - **Drivers:** Inactive drivers are hidden from assignment pickers and cannot receive new assignments but remain associated with historical loads.
 - **Trucks:** Inactive trucks are hidden from assignment pickers and cannot receive new assignments but remain associated with historical loads.
 

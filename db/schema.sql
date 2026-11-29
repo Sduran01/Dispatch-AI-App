@@ -361,6 +361,8 @@ CREATE TABLE public.organizations (
     mc_number text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    join_code text NOT NULL,
+    CONSTRAINT organizations_join_code_check CHECK ((join_code ~ '^[A-HJ-NP-Z2-9]{8}$'::text)),
     CONSTRAINT organizations_mc_number_check CHECK ((mc_number ~ '^[0-9]+$'::text)),
     CONSTRAINT organizations_name_check CHECK ((btrim(name) <> ''::text)),
     CONSTRAINT organizations_usdot_number_check CHECK ((usdot_number ~ '^[0-9]+$'::text))
@@ -500,9 +502,11 @@ CREATE TABLE public.users (
     is_active boolean DEFAULT true NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    status text DEFAULT 'active'::text NOT NULL,
     CONSTRAINT users_email_check CHECK (((email = lower(email)) AND (btrim(email) <> ''::text))),
     CONSTRAINT users_full_name_check CHECK ((btrim(full_name) <> ''::text)),
-    CONSTRAINT users_preferred_language_check CHECK ((preferred_language ~ '^[a-z]{2,3}(-[A-Z]{2})?$'::text))
+    CONSTRAINT users_preferred_language_check CHECK ((preferred_language ~ '^[a-z]{2,3}(-[A-Z]{2})?$'::text)),
+    CONSTRAINT users_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'active'::text])))
 );
 
 
@@ -662,6 +666,14 @@ ALTER TABLE ONLY public.loads
 
 ALTER TABLE ONLY public.messages
     ADD CONSTRAINT messages_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: organizations organizations_join_code_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.organizations
+    ADD CONSTRAINT organizations_join_code_key UNIQUE (join_code);
 
 
 --
@@ -879,6 +891,13 @@ CREATE INDEX messages_conversation_id_id_idx ON public.messages USING btree (con
 --
 
 CREATE INDEX refresh_tokens_user_id_idx ON public.refresh_tokens USING btree (user_id);
+
+
+--
+-- Name: users_organization_id_pending_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX users_organization_id_pending_idx ON public.users USING btree (organization_id) WHERE (status = 'pending'::text);
 
 
 --
@@ -1154,4 +1173,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261129065403'),
     ('20261129065404'),
     ('20261129065405'),
-    ('20261129065406');
+    ('20261129065406'),
+    ('20261129115305');
