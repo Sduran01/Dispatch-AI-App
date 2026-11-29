@@ -59,3 +59,68 @@
 - Identify inconsistencies, missing constraints, and potential improvements in the ER diagram.
 - Document significant database design decisions and their rationale.
 - Verify schema integrity and constraint behavior after applying migrations.
+
+## 6. Design Decisions
+
+Decisions made while implementing the initial schema (migrations `20261129065401`–`20261129065406`). Items marked *(deviation)* differ from the original v2 ER diagram. The Lucidchart diagram and its PNG export have since been updated to show the new table, columns, keys and nullability. CHECK constraints, such as the broker identifier rule, are recorded only in this document and the migrations.
+
+### 6.1 Conventions
+
+- Surrogate keys are `bigint GENERATED ALWAYS AS IDENTITY` (`smallint` for `roles`).
+- `created_at` / `updated_at` default to `now()`. A shared `set_updated_at()` trigger maintains `updated_at` on every table that has it.
+- Enumerated values use `text` with named `CHECK` constraints instead of PostgreSQL `ENUM` types, because the allowed values are easier to change in later migrations.
+- `CHECK` constraints have explicit names (`<table>_<column>_check`) so the API layer can map violations to errors.
+- `users.email` must be stored lowercase (`CHECK`), so `UNIQUE(email)` is effectively case-insensitive. The application normalizes emails before writing them.
+- USDOT and MC numbers are stored as digits only, without prefixes such as `MC`.
+
+### 6.2 Tenant Consistency
+
+- Every org-owned table that other org-owned tables reference has `UNIQUE (organization_id, id)`: `users`, `drivers`, `trucks`, `loads`, `documents`.
+- Child references use composite foreign keys, `(organization_id, <entity>_id)` → `<entity> (organization_id, id)`. Nullable references are checked only when they are non-null (`MATCH SIMPLE`).
+- `load_stops` and `messages` inherit their organization through the parent row.
+
+### 6.3 Deletion Policies
+
+| Reference | On delete |
+|---|---|
+| `load_stops` → `loads`, `messages` → `conversations` | CASCADE |
+| `document_links`, `document_chunks` → `documents` | CASCADE |
+| `document_links` → `loads` / `drivers` / `trucks` | CASCADE (association rows; allows hard deletion of mistaken loads) |
+| `user_roles`, `refresh_tokens` → `users` | CASCADE (association / credential rows) |
+| All other references (organizations, users, drivers, trucks, brokers, roles) | RESTRICT |
+
+Users, drivers, and trucks are deactivated, not deleted, so RESTRICT preserves historical loads. The rule that loads may be hard-deleted only if they have not been invoiced is enforced in the service layer.
+
+### 6.4 Domain Values
+
+- `loads.status`: `booked`, `dispatched`, `in_transit`, `delivered`, `invoiced`, `paid`, `cancelled` (default `booked`).
+- `load_stops.stop_type`: `pickup`, `delivery`.
+- `documents.doc_type`: `rate_confirmation`, `bol`, `pod`, `invoice`, `lumper_receipt`, `w9`, `insurance`, `registration`, `cdl`, `other`.
+- `documents.status`: `uploaded`, `processing`, `processed`, `failed` (default `uploaded`).
+- `messages.role`: `user`, `assistant`, `system`, `tool`.
+- `roles.name`: `dispatcher`, `driver` (seeded by migration).
+
+### 6.5 Additions and Changes to the ER Diagram
+
+- *(deviation)* `refresh_tokens` table (`user_id`, unique `token_hash`, `expires_at`, `revoked_at`) supports JWT refresh-token rotation and revocation. Only a hash of each token is stored.
+- *(deviation)* Every broker must have at least one identifier: `CHECK (num_nonnulls(mc_number, dot_number) >= 1)`. Each identifier is unique when present. A load whose broker cannot be identified keeps `broker_id` NULL.
+- *(deviation)* `loads.created_by` is `NOT NULL`.
+- *(deviation)* `trucks` has `UNIQUE (organization_id, unit_number)`.
+- *(deviation)* `load_stops.timezone` (nullable IANA zone name) records the facility's local time zone for displaying appointment windows.
+- `load_stops (load_id, stop_order)` is unique and `DEFERRABLE INITIALLY IMMEDIATE`, so stops can be reordered within a single transaction.
+- `document_links` has `CHECK (num_nonnulls(load_id, driver_id, truck_id) = 1)` and `UNIQUE NULLS NOT DISTINCT (document_id, load_id, driver_id, truck_id)`, which together prevent duplicate associations.
+- `document_chunks.tsv` is generated with `to_tsvector('english', content)`.
+
+### 6.6 Intentionally Not Enforced in the Database
+
+- Load numbers are not unique, because brokers assign them independently. The application warns about likely duplicates during rate-confirmation review.
+- `drivers.current_truck_id` is not unique, because team drivers may share a truck.
+- Each load having at least one pickup and one delivery stop is enforced by the service layer, with the load and its stops written in one transaction.
+- Inactive drivers and trucks cannot receive assignments, an organization has one dispatcher in the MVP, and a driver's linked user must hold the driver role. All are enforced in the service layer.
+- Driver availability is derived from active loads and stop windows. There is no availability table in the MVP.
+- Broker rows are global. Org-facing flows only insert or match brokers and never edit shared broker data; per-load broker contacts are stored on `loads`.
+
+### 6.7 Deferred
+
+- GIN index on `document_chunks.tsv` and HNSW index on `document_chunks.embedding`, until search is implemented.
+- A least-privilege application database role and row-level security as defense in depth.

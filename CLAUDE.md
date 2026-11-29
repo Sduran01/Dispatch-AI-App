@@ -13,7 +13,7 @@ Consult the relevant documentation before implementing or modifying functionalit
 - `docs/requirements.md` — Business requirements, application behavior, access control, technology stack, and MVP scope.
 - `docs/database-design.md` — Database implementation principles, constraints, invariants, and indexing strategy.
 - `docs/images/architecture.png` — High-level system architecture.
-- `docs/images/database-erd.png` — Database entities, attributes, relationships, and cardinalities.
+- `docs/images/Dispatch AI App Database ER diagram (crow's foot) - v2 - Updated design.png` — Database entities, attributes, relationships, and cardinalities.
 - [Lucidchart ER Diagram — Page 2, v2 Updated Design](https://lucid.app/lucidchart/1cb4505e-9785-4521-b31e-69e2f31e5e63/edit?page=SQOOXP.DW-5m) — Original database design.
 - `README.md` — Local development setup and project commands.
 
