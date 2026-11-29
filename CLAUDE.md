@@ -65,6 +65,7 @@ Identify and report inconsistencies between documentation and implementation. Do
 - Update relevant documentation when architectural decisions or setup instructions change.
 - Maintain reproducibility across macOS and Windows WSL2.
 - Do not commit or push changes without explicit authorization.
+- When authorized to commit, commit directly on `main` unless a branch or pull request is requested.
 
 ## 7. Agent Autonomy
 
