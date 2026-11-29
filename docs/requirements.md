@@ -86,7 +86,7 @@ Access is role-based. Users are assigned roles, roles grant permissions, and eve
 
 - **Loads:** Only users with dispatcher permissions can create loads.
 
-- **Brokers:** No dedicated management interface in the MVP. Brokers are created or matched by MC number during rate confirmation processing and are accessible through authorized loads that reference them. Broker records are shared across organizations.
+- **Brokers:** No dedicated management interface in the MVP. Brokers are created or matched by MC or DOT number during rate confirmation processing, and every broker record must have at least one of them and are accessible through authorized loads that reference them. Broker records are shared across organizations.
 
 - **Documents:** Dispatchers can manage documents within their organization. Drivers can access documents within their authorized data scope. Folder management is outside the current MVP.
 
@@ -104,7 +104,7 @@ Access is role-based. Users are assigned roles, roles grant permissions, and eve
 |---|---|---|
 | Frontend | Next.js, TypeScript, Tailwind CSS | Voice UI |
 | Backend | FastAPI, Pydantic | Separate voice service if necessary |
-| Authentication | JWT with refresh tokens or an authentication provider (Clerk / Auth0) | |
+| Authentication | JWT access tokens with rotating refresh tokens (hashed refresh tokens stored in PostgreSQL) | |
 | Database | PostgreSQL, Psycopg, dbmate | |
 | Search | PostgreSQL full-text search (`tsvector`) and pgvector | |
 | Agent | LangGraph | |
@@ -137,7 +137,7 @@ Use `is_active = false` rather than hard deletion.
 ### 9.3 Load Cancellation
 
 - Loads are normally preserved and cancelled using `status = 'cancelled'`.
-- Hard deletion is permitted only for mistaken entries that have not been invoiced or factored, subject to applicable business rules.
+- Hard deletion is permitted only for mistaken entries that have not been invoiced or factored, subject to applicable business rules. In the MVP, factoring is recorded through the `invoiced` and `paid` statuses, so loads with either status cannot be hard-deleted.
 
 ### 9.4 Dependent Records
 
@@ -147,6 +147,11 @@ Dependent records are physically deleted when their parent is physically deleted
 - `document_links` with their document.
 - `document_chunks` with their document.
 - `messages` with their conversation.
+
+Association records are also physically deleted with either side of the association:
+
+- `document_links` with their load, driver, or truck.
+- `user_roles` and `refresh_tokens` with their user.
 
 Soft deletion or archiving of a parent does not physically delete its dependent records.
 

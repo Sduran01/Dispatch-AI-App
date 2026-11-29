@@ -69,7 +69,7 @@ Decisions made while implementing the initial schema (migrations `20261129065401
 - Surrogate keys are `bigint GENERATED ALWAYS AS IDENTITY` (`smallint` for `roles`).
 - `created_at` / `updated_at` default to `now()`. A shared `set_updated_at()` trigger maintains `updated_at` on every table that has it.
 - Enumerated values use `text` with named `CHECK` constraints instead of PostgreSQL `ENUM` types, because the allowed values are easier to change in later migrations.
-- `CHECK` constraints have explicit names (`<table>_<column>_check`) so the API layer can map violations to errors.
+- `CHECK` constraints have explicit names so the API layer can map violations to errors. Single-column checks are named `<table>_<column>_check`; checks that span several columns use a descriptive name, such as `brokers_identifier_check`, `document_links_single_target_check`, and `load_stops_window_check`.
 - `users.email` must be stored lowercase (`CHECK`), so `UNIQUE(email)` is effectively case-insensitive. The application normalizes emails before writing them.
 - USDOT and MC numbers are stored as digits only, without prefixes such as `MC`.
 
@@ -89,7 +89,7 @@ Decisions made while implementing the initial schema (migrations `20261129065401
 | `user_roles`, `refresh_tokens` → `users` | CASCADE (association / credential rows) |
 | All other references (organizations, users, drivers, trucks, brokers, roles) | RESTRICT |
 
-Users, drivers, and trucks are deactivated, not deleted, so RESTRICT preserves historical loads. The rule that loads may be hard-deleted only if they have not been invoiced is enforced in the service layer.
+Users, drivers, and trucks are deactivated, not deleted, so RESTRICT preserves historical loads. The service layer enforces the hard-deletion rule for loads: a load with status `invoiced` or `paid` cannot be hard-deleted. Factoring is recorded through those statuses in the MVP.
 
 ### 6.4 Domain Values
 
@@ -120,7 +120,13 @@ Users, drivers, and trucks are deactivated, not deleted, so RESTRICT preserves h
 - Driver availability is derived from active loads and stop windows. There is no availability table in the MVP.
 - Broker rows are global. Org-facing flows only insert or match brokers and never edit shared broker data; per-load broker contacts are stored on `loads`.
 
-### 6.7 Deferred
+### 6.7 Indexes
+
+- Foreign keys are indexed unless an existing primary key or unique constraint already starts with the foreign key columns, such as `UNIQUE (organization_id, id)`, `PRIMARY KEY (user_id, role_id)`, or `PRIMARY KEY (document_id, chunk_index)`.
+- Exception: `user_roles.role_id` is not indexed. Roles are global, are never deleted, and nothing queries user roles by role.
+- Additional lookup indexes: `loads (organization_id, status)` and `loads (organization_id, load_number)`, `documents (organization_id, sha256)` for duplicate-upload detection, and `messages (conversation_id, id)` for ordered message retrieval.
+
+### 6.8 Deferred
 
 - GIN index on `document_chunks.tsv` and HNSW index on `document_chunks.embedding`, until search is implemented.
 - A least-privilege application database role and row-level security as defense in depth.

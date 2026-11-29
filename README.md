@@ -43,7 +43,7 @@ dbmate migrate
 dbmate status
 ```
 
-This initializes the application database schema and enables pgvector.
+This enables pgvector and creates the full application schema (tables, constraints, indexes, and seeded roles). dbmate also regenerates `db/schema.sql`, which is committed to the repository.
 
 ### 5. Database connection
 
