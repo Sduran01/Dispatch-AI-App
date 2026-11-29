@@ -1,106 +1,163 @@
 # Dispatch Assistant – Requirements
 
 ## 1. Problem Statement
+
 Dispatching multiple drivers involves many repetitive, tedious tasks: finding loads, communicating with brokers, relaying load information to drivers, organizing and storing driver information, and answering calls.
 
 Calls often go unanswered because of workload or unavailability. The dispatcher may also not be fluent in the language the caller speaks.
 
 ## 2. Overview
-Dispatch Assistant is a web app for small-fleet dispatchers and self-dispatching
-owner-operators. It turns rate confirmations into structured loads (extracted by AI,
-confirmed by the dispatcher), keeps loads, drivers, trucks and their documents in one
-place, and makes everything searchable by keyword or meaning. A built-in assistant
-answers questions about the operation, like "Which drivers are free Monday?" or
-"What are the detention terms on load 48213?", using only data the user can access.
 
-Phasing: The MVP targets the dispatcher's desk workload: data entry, search and load management. Missed calls and language barriers are addressed in a later phase with the phone agent and multilingual support (section 6).
+Dispatch Assistant is a web application for small-fleet dispatchers and self-dispatching owner-operators. It turns rate confirmations into structured loads (extracted by AI and confirmed by the dispatcher), keeps loads, drivers, trucks, and their documents in one place, and makes everything searchable by keyword or meaning.
 
-## 3.Core Entities
--organization: A fleet or owner-operator business. All drivers, trucks, loads and brokers belong to one organization. 
+A built-in assistant answers questions about the operation, such as "Which drivers are free Monday?" or "What are the detention terms on load 48213?", using only data the requesting user can access.
 
--Users: Individuals who access the system. Users may have driver role, dispatcher role, or both.
+**Phasing:** The MVP targets the dispatcher's desk workload: data entry, search, and load management. Missed calls and language barriers are addressed in a later phase through the phone agent and multilingual support.
 
--Drivers: Individuals responsible for transporting freight, including their availability, assignments, and driver-specific information.
+## 3. Core Entities
 
--Loads: Freight shipments containing pickup and delivery details, schedules, rates, and assignment information.
-
--Brokers: Freight intermediaries associated with loads and dispatch operations.
-
--Trucks: Vehicles used to transport freight and assigned to drivers or loads.
+- **Organizations:** Fleet or owner-operator businesses. Each user, driver, truck, and load belongs to one organization.
+- **Users:** Individuals who access the system. Users may have the driver role, dispatcher role, or both.
+- **Drivers:** Individuals responsible for transporting freight, including their availability, assignments, and driver-specific information.
+- **Loads:** Freight shipments containing pickup and delivery details, schedules, rates, and assignment information.
+- **Brokers:** Freight intermediaries associated with loads. Broker records are shared across organizations.
+- **Trucks:** Vehicles used to transport freight and assigned to drivers or loads.
 
 ## 4. Scope
+
 ### MVP
-(this is for the dispatch view)
-- Rate con extraction with human review
-- Hybrid search (keyword + semantic)
-- App agent, read-only: answers questions and drafts messages but takes no write actions
-- Load, driver and truck management.
-- Role-based access control
+
+The initial application focuses on the dispatcher view.
+
+- Rate confirmation extraction with human review.
+- Hybrid search (keyword and semantic).
+- Read-only application agent that answers questions and drafts messages but takes no write actions.
+- Load, driver, and truck management.
+- Document management.
+- Role-based access control.
+
 ### Later
-- Call recording, transcripts and RAG
-- Analytics dashboard
-- Write/send/delete actions (with human approval)
-- Phone agent (public tools + take message)
 
-## 5 Functional Requirements
+- Call recording, transcripts, and RAG.
+- Analytics dashboard.
+- Agent write, send, and delete actions with human approval.
+- Phone agent with restricted tools and message-taking capabilities.
+- Multilingual voice support.
 
-### 5.1 Rate Con Extraction
-- FR-1: User can upload a rate con PDF.
-- FR-2: System extracts fields (load #, broker, MC, rate, stops, dates) into a form.
-- FR-3: Missing or suspicious fields are highlighted.
-- FR-4: Nothing is saved until the user confirms.
+## 5. Functional Requirements
+
+### 5.1 Rate Confirmation Extraction
+
+- FR-1: Users with appropriate permissions can upload a rate confirmation PDF.
+- FR-2: The system extracts fields (load number, broker, MC number, rate, stops, and dates) into a form.
+- FR-3: Missing or suspicious fields are highlighted for review.
+- FR-4: A load is not created until the user confirms the extracted information. The uploaded document may be stored and processed before confirmation.
+
 ### 5.2 Search
+
 - FR-5: One search box supports keyword and semantic search.
-- FR-6: User can send results to the assistant to summarize.
-### 5.3 App Agent
--  FR-: Agent answers questions about loads, drivers, trucks and brokers, e.g. "Which drivers are available Monday?"
-- FR-: Agent summarizes search results and load details.
-- FR-: Agent only reads data within the user's access scope.
-### 5.4 Phone Agent
-- FR-x: Agent answers questions about availability, lanes, hours, and policies.
-- FR-x: Agent takes messages and creates a callback note summarized.
+- FR-6: Users can send search results to the assistant for summarization.
+
+### 5.3 Application Agent
+
+- FR-7: The agent answers questions about loads, drivers, trucks, and brokers, such as "Which drivers are available Monday?"
+- FR-8: The agent summarizes search results and load details.
+- FR-9: The agent only reads data within the requesting user's access scope.
+- FR-10: The agent can draft messages but cannot send them or modify operational records in the MVP.
+
+### 5.4 Phone Agent (Later Phase)
+
+- FR-11: The phone agent answers authorized questions about availability, lanes, hours, and policies.
+- FR-12: The phone agent takes messages and generates summarized callback notes.
 
 ## 6. Access Control
-Access is role-based. Users get roles, roles grant actions, and every request is limited to the records the user may see.
 
-- **Roles:** dispatcher and driver, stored in `users`, `roles` and `user_roles`. A user who picks "both" at registration gets both roles.
-- **Permissions:** each role maps to named actions (e.g. `loads.create`, `loads.assign`, `documents.upload`), defined in code for now. Routes check actions, never role names, so permissions can later move to the database without route changes.
-- **Combined roles:** driver permissions are a subset of dispatcher permissions. A user with both roles gets the union, which is effectively dispatcher access.
+Access is role-based. Users are assigned roles, roles grant permissions, and every request is limited to the records the requesting user is authorized to access.
+
+- **Roles:** Dispatcher and driver, stored in `users`, `roles`, and `user_roles`. A user who selects both at registration receives both roles.
+
+- **Permissions:** Each role maps to named actions (e.g., `loads.create`, `loads.assign`, `documents.upload`), defined in application code for now. Routes check permissions rather than role names, allowing permissions to move to the database later without requiring route changes.
+
+- **Combined roles:** Driver permissions are a subset of dispatcher permissions. A user with both roles receives the union of their permissions, which is effectively dispatcher access.
+
 - **Data scope:**
-  - **Dispatcher:** all data in their organization.
-  - **Driver:** only data associated with them: loads assigned to them, their own driver record, documents linked to those, and documents they uploaded.
-- **Loads:** only users with dispatcher permissions can create loads.
-- **Brokers:** no direct UI. Brokers are created or matched by MC number during rate con extraction and are visible only through the loads that reference them.
-- **Documents:** company folders are managed by dispatchers. only dispatchers can caret and amang folders for now..
-- **Conversations:** agent conversations are private to the user who created them.
-- **Agent:** the agent acts with the requesting user's permissions and data scope. Search and retrieval apply the same scope before results are ranked.
-- **Organizations:** all data belongs to one organization, and every query is filtered by `organization_id`. The MVP supports one dispatcher per organization, but the schema supports multiple users per organization.
+  - **Dispatcher:** Operational data within their organization, excluding other users' private agent conversations.
+  - **Driver:** Only data associated with them, including loads assigned to them, their own driver record, documents linked to those records, and documents they uploaded within their organization.
 
-## 7.tech stack
+- **Loads:** Only users with dispatcher permissions can create loads.
 
--Frontend	Next.js, TypeScript, Tailwind	Voice UI
+- **Brokers:** No dedicated management interface in the MVP. Brokers are created or matched by MC number during rate confirmation processing and are accessible through authorized loads that reference them. Broker records are shared across organizations.
 
--Backend	FastAPI, Pydantic	Separate voice service if necessary
--Auth       JWT with refresh tokens, or a provider (Clerk / Auth0)
--Database	PostgreSQL, psycopg, Alembic migrations
--search	Postgres full-text (tsvector) + pgvector for hybrid search
+- **Documents:** Dispatchers can manage documents within their organization. Drivers can access documents within their authorized data scope. Folder management is outside the current MVP.
 
--Agent	LangGraph
+- **Conversations:** Agent conversations are private to the user who created them.
 
--LLM	OpenAI API	Model routing
+- **Agent:** The agent operates with the requesting user's permissions and data scope. Search and retrieval enforce the same access restrictions before results are ranked.
 
--Voice AI	—	OpenAi Audio Api/Pipecat
+- **Organizations:** Organization-owned data must be isolated from other organizations. Ownership is determined either directly through `organization_id` or indirectly through parent relationships. Shared entities, such as brokers and role definitions, are not organization-owned. The MVP supports one dispatcher per organization, while the schema supports multiple users per organization.
 
--Telephony	—	Twilio
+- **Tenant consistency:** Relationships between organization-owned entities must not cross organizational boundaries.
 
--Tool integration	Python functions	Internal/external MCP servers
+## 7. Technology Stack
 
--Evaluation	LangSmith, pytest, OpenEvals	Voice-specific evaluations
+| Component | MVP | Future Extensions |
+|---|---|---|
+| Frontend | Next.js, TypeScript, Tailwind CSS | Voice UI |
+| Backend | FastAPI, Pydantic | Separate voice service if necessary |
+| Authentication | JWT with refresh tokens or an authentication provider (Clerk / Auth0) | |
+| Database | PostgreSQL, Psycopg, dbmate | |
+| Search | PostgreSQL full-text search (`tsvector`) and pgvector | |
+| Agent | LangGraph | |
+| LLM | OpenAI API | Model routing |
+| Voice AI | — | OpenAI Audio API / Pipecat |
+| Telephony | — | Twilio |
+| Tool integration | Python functions | Internal/external MCP servers |
+| Evaluation | LangSmith, pytest, OpenEvals | Voice-specific evaluations |
+| Deployment | Docker, AWS | Independent service scaling |
 
--Deployment	Docker, AWS	Independent service scaling
-
-
-
-### 8 High-Level Architecture
+## 8. High-Level Architecture
 
 ![High-level architecture: Next.js frontend, FastAPI backend with LangGraph agent, PostgreSQL + pgvector, OpenAI, and future voice assistant](images/architecture.png)
+
+## 9. Deletion and Deactivation Rules
+
+### 9.1 Deactivation
+
+Use `is_active = false` rather than hard deletion.
+
+- **Users:** Deactivated users cannot log in. Their historical records, including loads created, documents uploaded, and conversations, are preserved. Reactivate existing accounts instead of re-registering. Email addresses remain unique.
+- **Drivers:** Inactive drivers are hidden from assignment pickers and cannot receive new assignments but remain associated with historical loads.
+- **Trucks:** Inactive trucks are hidden from assignment pickers and cannot receive new assignments but remain associated with historical loads.
+
+### 9.2 Soft Deletion and Archiving
+
+- **Documents:** Setting `deleted_at` hides a document from normal application views and excludes it from search and RAG. Document and chunk retrieval must exclude records whose parent document has been soft-deleted.
+- **Conversations:** Setting `archived_at` hides a conversation from the main conversation list without deleting its messages.
+
+### 9.3 Load Cancellation
+
+- Loads are normally preserved and cancelled using `status = 'cancelled'`.
+- Hard deletion is permitted only for mistaken entries that have not been invoiced or factored, subject to applicable business rules.
+
+### 9.4 Dependent Records
+
+Dependent records are physically deleted when their parent is physically deleted:
+
+- `load_stops` with their load.
+- `document_links` with their document.
+- `document_chunks` with their document.
+- `messages` with their conversation.
+
+Soft deletion or archiving of a parent does not physically delete its dependent records.
+
+### 9.5 Shared Entities
+
+- **Brokers:** Shared across organizations and not deleted through normal application operations.
+
+## 10. Document Linking Rules
+
+- Each `document_links` record must associate a document with exactly one load, driver, or truck.
+- A document with no associations is an organization-level document (e.g., a W-9).
+- A document can have multiple associations through separate records (e.g., a settlement covering several loads).
+- Duplicate document-to-entity associations are prohibited.
+- Documents can only be associated with entities belonging to the same organization.
