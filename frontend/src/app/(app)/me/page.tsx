@@ -4,8 +4,9 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 import { PageHeader } from "@/components/app-shell";
+import { DocumentsPanel, DRIVER_DOC_TYPES } from "@/components/documents/documents-panel";
 import { ActiveBadge, errorMessage } from "@/components/management";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isApiError } from "@/lib/api/client";
 import { useCurrentUser } from "@/lib/auth";
@@ -53,6 +54,22 @@ export default function MyProfilePage() {
       <Card>
         <CardContent>{body}</CardContent>
       </Card>
+      {driver && (
+        <Card className="mt-6">
+          <CardHeader>
+            <CardTitle>My documents</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <DocumentsPanel
+              filters={{ driver_id: driver.id }}
+              target={{ driver_id: driver.id }}
+              targetLabel="your driver profile"
+              docTypes={DRIVER_DOC_TYPES}
+              emptyText="Upload your CDL so your dispatcher has it on file."
+            />
+          </CardContent>
+        </Card>
+      )}
       <p className="mt-4 text-sm text-muted-foreground">
         To change these details, contact your dispatcher.
       </p>

@@ -114,6 +114,7 @@ export const loadSchema = z
     broker: broker_name
       ? { name: broker_name, mc_number: broker_mc || null, dot_number: broker_dot || null }
       : null,
+    document_ids: [],
   }));
 
 export type LoadFormValues = z.input<typeof loadSchema>;

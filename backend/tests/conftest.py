@@ -21,6 +21,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 _env_file = dotenv_values(REPO_ROOT / ".env")
 
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL") or _env_file.get("TEST_DATABASE_URL")
+_bucket = os.environ.get("S3_BUCKET") or _env_file.get("S3_BUCKET")
+TEST_S3_BUCKET = f"{_bucket}-test"  # Created by the storage-init service (compose.yaml).
+
 if not TEST_DATABASE_URL:
     raise RuntimeError("TEST_DATABASE_URL is not set (see .env.example).")
 if not str(conninfo_to_dict(TEST_DATABASE_URL).get("dbname", "")).endswith("_test"):
@@ -33,6 +36,8 @@ os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 os.environ["APP_ENV"] = "test"
 os.environ["COOKIE_SECURE"] = "false"  # TestClient talks plain HTTP.
 os.environ["CORS_ORIGINS"] = '["http://localhost:3000"]'
+# Tests upload real files; keep them out of the development bucket.
+os.environ["S3_BUCKET"] = TEST_S3_BUCKET
 
 from fastapi.testclient import TestClient  # noqa: E402
 

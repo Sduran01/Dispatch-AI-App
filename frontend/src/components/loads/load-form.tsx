@@ -2,7 +2,15 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDownIcon, ArrowUpIcon, PlusIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
+import {
+  ArrowDownIcon,
+  ArrowDownToLineIcon,
+  ArrowUpFromLineIcon,
+  ArrowUpIcon,
+  PlusIcon,
+  Trash2Icon,
+  TriangleAlertIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
@@ -33,6 +41,7 @@ import { EQUIPMENT_OPTIONS } from "@/lib/labels";
 import { ACTIVE_STATUSES, STATUS_LABELS } from "@/lib/loads";
 import { queries } from "@/lib/queries";
 import { STATE_TIME_ZONES, US_TIME_ZONES } from "@/lib/timezones";
+import { cn } from "@/lib/utils";
 
 import { emptyStop, loadDefaults, loadSchema, type LoadFormValues, type StopFormValues } from "./load-schema";
 
@@ -50,9 +59,33 @@ function timeZoneOptions(current: string) {
   return options;
 }
 
+const STOP_STYLES = {
+  pickup: {
+    label: "Pickup",
+    facility: "Shipper",
+    Icon: ArrowUpFromLineIcon,
+    card: "border-l-blue-500 bg-blue-50/40",
+    marker: "bg-blue-500 text-white",
+    text: "text-blue-700",
+  },
+  delivery: {
+    label: "Delivery",
+    facility: "Receiver",
+    Icon: ArrowDownToLineIcon,
+    card: "border-l-emerald-500 bg-emerald-50/40",
+    marker: "bg-emerald-600 text-white",
+    text: "text-emerald-700",
+  },
+} as const;
+
+/**
+ * One stop in the route: color-coded by type (blue pickup, green delivery), with a
+ * Pickup/Delivery toggle and type-specific labels, so the stop type is never ambiguous.
+ */
 function StopCard({
   index,
   count,
+  typeNumber,
   control,
   register,
   setValue,
@@ -62,6 +95,8 @@ function StopCard({
 }: {
   index: number;
   count: number;
+  /** 1-based position among stops of the same type ("Pickup 2"). */
+  typeNumber: number;
   control: Control<LoadFormValues, unknown, Output>;
   register: UseFormRegister<LoadFormValues>;
   setValue: UseFormSetValue<LoadFormValues>;
@@ -72,89 +107,112 @@ function StopCard({
   const stop = useWatch({ control, name: `stops.${index}` });
   const stopErrors = errors.stops?.[index];
   const name = <F extends keyof StopFormValues>(field: F) => `stops.${index}.${field}` as const;
-  const label = `Stop ${index + 1}`;
+  const style = STOP_STYLES[stop.stop_type];
+  const title = `${style.label} ${typeNumber}`;
+  const label = `Stop ${index + 1}: ${title}`;
+  const last = index === count - 1;
 
   return (
-    <fieldset className="rounded-lg border bg-background p-4" aria-label={label}>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <legend className="font-medium">
-          {label} · {stop.stop_type === "pickup" ? "Pickup" : "Delivery"}
-        </legend>
-        <div className="flex gap-1">
-          <Button type="button" variant="ghost" size="icon-sm" aria-label={`Move ${label} up`} disabled={index === 0} onClick={() => onMove(index - 1)}>
-            <ArrowUpIcon />
-          </Button>
-          <Button type="button" variant="ghost" size="icon-sm" aria-label={`Move ${label} down`} disabled={index === count - 1} onClick={() => onMove(index + 1)}>
-            <ArrowDownIcon />
-          </Button>
-          <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remove ${label}`} disabled={count <= 2} onClick={onRemove}>
-            <Trash2Icon />
-          </Button>
+    <div className="relative pl-10">
+      {/* Route line and marker. */}
+      {!last && <span aria-hidden className="absolute top-8 bottom-[-1rem] left-[0.95rem] w-0.5 bg-border" />}
+      <span
+        aria-hidden
+        className={cn("absolute top-3 left-0 flex size-8 items-center justify-center rounded-full", style.marker)}
+      >
+        <style.Icon className="size-4" />
+      </span>
+      <fieldset
+        aria-label={label}
+        data-stop-type={stop.stop_type}
+        className={cn("rounded-lg border border-l-4 p-4", style.card)}
+      >
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-col">
+            <legend className={cn("text-sm font-semibold tracking-wide uppercase", style.text)}>{title}</legend>
+            <span className="text-xs text-muted-foreground">
+              Stop {index + 1} of {count}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <div role="radiogroup" aria-label={`${label} type`} className="flex rounded-lg border bg-background p-0.5">
+              {(["pickup", "delivery"] as const).map((type) => (
+                <button
+                  key={type}
+                  type="button"
+                  role="radio"
+                  aria-checked={stop.stop_type === type}
+                  onClick={() => setValue(name("stop_type"), type, { shouldDirty: true })}
+                  className={cn(
+                    "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                    stop.stop_type === type ? STOP_STYLES[type].marker : "text-muted-foreground hover:bg-muted",
+                  )}
+                >
+                  {STOP_STYLES[type].label}
+                </button>
+              ))}
+            </div>
+            <Button type="button" variant="ghost" size="icon-sm" aria-label={`Move stop ${index + 1} up`} disabled={index === 0} onClick={() => onMove(index - 1)}>
+              <ArrowUpIcon />
+            </Button>
+            <Button type="button" variant="ghost" size="icon-sm" aria-label={`Move stop ${index + 1} down`} disabled={last} onClick={() => onMove(index + 1)}>
+              <ArrowDownIcon />
+            </Button>
+            <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remove stop ${index + 1}`} disabled={count <= 2} onClick={onRemove}>
+              <Trash2Icon />
+            </Button>
+          </div>
         </div>
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <SelectField
-          control={control}
-          name={name("stop_type")}
-          label="Type"
-          options={[
-            { value: "pickup", label: "Pickup" },
-            { value: "delivery", label: "Delivery" },
-          ]}
-        />
-        <TextField label="Facility (optional)" error={stopErrors?.facility_name?.message} {...register(name("facility_name"))} />
-        <div className="sm:col-span-2">
-          <TextField label="Address" error={stopErrors?.address?.message} {...register(name("address"))} />
-        </div>
-        <TextField label="City" error={stopErrors?.city?.message} {...register(name("city"))} />
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <TextField label={`${style.facility} (optional)`} error={stopErrors?.facility_name?.message} {...register(name("facility_name"))} />
+          <TextField label={`${style.label} # (optional)`} error={stopErrors?.reference?.message} {...register(name("reference"))} />
+          <div className="sm:col-span-2">
+            <TextField label="Address" error={stopErrors?.address?.message} {...register(name("address"))} />
+          </div>
+          <TextField label="City" error={stopErrors?.city?.message} {...register(name("city"))} />
+          <div className="grid grid-cols-2 gap-4">
+            <TextField
+              label="State"
+              maxLength={2}
+              className="uppercase"
+              error={stopErrors?.state?.message}
+              {...register(name("state"), {
+                onChange: (event) => {
+                  // Fill in the state's usual time zone unless one was chosen.
+                  const zone = STATE_TIME_ZONES[String(event.target.value).trim().toUpperCase()];
+                  const current = stop.timezone;
+                  const previousDefault = STATE_TIME_ZONES[stop.state.trim().toUpperCase()];
+                  if (zone && (current === NONE || current === previousDefault)) {
+                    setValue(name("timezone"), zone, { shouldDirty: true });
+                  }
+                },
+              })}
+            />
+            <TextField label="ZIP (optional)" error={stopErrors?.zip?.message} {...register(name("zip"))} />
+          </div>
           <TextField
-            label="State"
-            maxLength={2}
-            className="uppercase"
-            error={stopErrors?.state?.message}
-            {...register(name("state"), {
-              onChange: (event) => {
-                // Fill in the state's usual time zone unless one was chosen.
-                const zone = STATE_TIME_ZONES[String(event.target.value).trim().toUpperCase()];
-                const current = stop.timezone;
-                const previousDefault = STATE_TIME_ZONES[stop.state.trim().toUpperCase()];
-                if (zone && (current === NONE || current === previousDefault)) {
-                  setValue(name("timezone"), zone, { shouldDirty: true });
-                }
-              },
-            })}
+            label={`${style.label} appointment`}
+            type="datetime-local"
+            description="Facility local time. For a window, this is when it opens."
+            error={stopErrors?.window_start?.message}
+            {...register(name("window_start"))}
           />
-          <TextField label="ZIP (optional)" error={stopErrors?.zip?.message} {...register(name("zip"))} />
+          <TextField
+            label="Window closes (optional)"
+            type="datetime-local"
+            error={stopErrors?.window_end?.message}
+            {...register(name("window_end"))}
+          />
+          <SelectField
+            control={control}
+            name={name("timezone")}
+            label="Time zone"
+            noneLabel="Not set"
+            options={timeZoneOptions(stop.timezone)}
+          />
         </div>
-        <SelectField
-          control={control}
-          name={name("timezone")}
-          label="Time zone"
-          noneLabel="Not set"
-          options={timeZoneOptions(stop.timezone)}
-        />
-        <TextField label="Reference # (optional)" error={stopErrors?.reference?.message} {...register(name("reference"))} />
-        <TextField
-          label="Appointment / window start"
-          type="datetime-local"
-          description="Facility local time."
-          error={stopErrors?.window_start?.message}
-          {...register(name("window_start"))}
-        />
-        <TextField
-          label="Window end (optional)"
-          type="datetime-local"
-          error={stopErrors?.window_end?.message}
-          {...register(name("window_end"))}
-        />
-      </div>
-      {stopErrors?.timezone?.message && (
-        <p role="alert" className="mt-2 text-sm text-destructive">
-          {stopErrors.timezone.message}
-        </p>
-      )}
-    </fieldset>
+      </fieldset>
+    </div>
   );
 }
 
@@ -211,7 +269,11 @@ function OverlapWarning({ driverId, loadId }: { driverId: number; loadId?: numbe
   );
 }
 
-export function LoadForm({ load }: { load?: Load }) {
+/**
+ * Create a load (optionally from an uploaded rate confirmation, linked on save) or
+ * edit `load`.
+ */
+export function LoadForm({ load, documentId }: { load?: Load; documentId?: number }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const can = useCan();
@@ -224,10 +286,11 @@ export function LoadForm({ load }: { load?: Load }) {
   });
   const { errors, isSubmitting } = form.formState;
   const stops = useFieldArray({ control: form.control, name: "stops" });
-  const [driverId, brokerName, loadNumber] = useWatch({
+  const [driverId, brokerName, loadNumber, watchedStops] = useWatch({
     control: form.control,
-    name: ["driver_id", "broker_name", "load_number"],
+    name: ["driver_id", "broker_name", "load_number", "stops"],
   });
+  const stopTypes = watchedStops.map((stop) => stop.stop_type);
   const drivers = useQuery(queries.drivers("active"));
   const trucks = useQuery(queries.trucks("active"));
 
@@ -251,7 +314,12 @@ export function LoadForm({ load }: { load?: Load }) {
   async function submit(values: Output) {
     setFormError(null);
     try {
-      const saved = load ? await api.loads.update(load.id, values) : await api.loads.create(values);
+      // Documents are linked only on create; the update endpoint has no document_ids.
+      const changes: Partial<Output> = { ...values };
+      delete changes.document_ids;
+      const saved = load
+        ? await api.loads.update(load.id, changes)
+        : await api.loads.create({ ...values, document_ids: documentId ? [documentId] : [] });
       await queryClient.invalidateQueries({ queryKey: ["loads"] });
       toast.success(load ? `Load ${saved.load_number} updated.` : `Load ${saved.load_number} created.`);
       router.push(`/loads/${saved.id}`);
@@ -341,6 +409,7 @@ export function LoadForm({ load }: { load?: Load }) {
               key={field.id}
               index={index}
               count={stops.fields.length}
+              typeNumber={stopTypes.slice(0, index + 1).filter((type) => type === stopTypes[index]).length}
               control={form.control}
               register={form.register}
               setValue={form.setValue}
@@ -349,11 +418,23 @@ export function LoadForm({ load }: { load?: Load }) {
               onRemove={() => stops.remove(index)}
             />
           ))}
-          <div className="flex gap-2">
-            <Button type="button" variant="outline" onClick={() => stops.append(emptyStop("pickup"))} disabled={stops.fields.length >= 20}>
+          <div className="flex gap-2 pl-10">
+            <Button
+              type="button"
+              variant="outline"
+              className="border-blue-300 text-blue-700 hover:bg-blue-50"
+              onClick={() => stops.insert(stopTypes.lastIndexOf("pickup") + 1, emptyStop("pickup"))}
+              disabled={stops.fields.length >= 20}
+            >
               <PlusIcon /> Add pickup
             </Button>
-            <Button type="button" variant="outline" onClick={() => stops.append(emptyStop("delivery"))} disabled={stops.fields.length >= 20}>
+            <Button
+              type="button"
+              variant="outline"
+              className="border-emerald-300 text-emerald-700 hover:bg-emerald-50"
+              onClick={() => stops.append(emptyStop("delivery"))}
+              disabled={stops.fields.length >= 20}
+            >
               <PlusIcon /> Add delivery
             </Button>
           </div>

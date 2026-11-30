@@ -96,7 +96,7 @@ Access is role-based. Users are assigned roles, roles grant permissions, and eve
 
 - **Brokers:** No dedicated management interface in the MVP. Brokers are created or matched by MC or DOT number during rate confirmation processing, and every broker record must have at least one of them and are accessible through authorized loads that reference them. Broker records are shared across organizations.
 
-- **Documents:** Dispatchers can manage documents within their organization. Drivers can access documents within their authorized data scope. Folder management is outside the current MVP.
+- **Documents:** Dispatchers can manage documents within their organization. Drivers can access documents within their authorized data scope, upload documents (such as BOLs, PODs, and lumper receipts) to loads assigned to them and to their own driver record (such as their CDL), and delete documents they uploaded. Folder management is outside the current MVP.
 
 - **Conversations:** Agent conversations are private to the user who created them.
 
@@ -178,7 +178,14 @@ Soft deletion or archiving of a parent does not physically delete its dependent 
 - **Appointment times** are entered and shown in the facility's local time zone, which defaults from the stop's state and can be changed. A stop with an appointment window must have a time zone.
 - **Brokers:** an optional broker is matched by MC or DOT number, or created if neither matches. Matching never edits the shared broker record.
 
-## 11. Document Linking Rules
+## 11. Document Rules
+
+- **Files:** PDF, JPEG, or PNG, at most 25 MB. The file type is checked from the file's contents, not only its name.
+- **Duplicates:** uploading a file already in the organization (same contents) shows a warning with the existing document. Uploading anyway is allowed.
+- **Deletion:** soft delete (see 9.2). Dispatchers can delete any document; drivers only their own uploads.
+- **New load from a rate confirmation:** a dispatcher chooses to upload the rate confirmation or enter the load manually. After upload, the load form is shown next to the document; saving creates the load and attaches the document (FR-4). Uploaded rate confirmations not yet turned into a load are listed so they can be resumed or discarded. Automatic extraction (5.1) fills this form in a later step.
+
+## 12. Document Linking Rules
 
 - Each `document_links` record must associate a document with exactly one load, driver, or truck.
 - A document with no associations is an organization-level document (e.g., a W-9).

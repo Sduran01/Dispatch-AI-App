@@ -1,8 +1,9 @@
-"""Password hashing, access tokens (JWT), refresh tokens, and join codes."""
+"""Password hashing, access and upload tokens (JWT), refresh tokens, and join codes."""
 
 import hashlib
 import secrets
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import jwt
 from pwdlib import PasswordHash
@@ -61,6 +62,28 @@ def decode_access_token(token: str, settings: Settings) -> int | None:
         return int(payload["sub"])
     except (TypeError, ValueError):
         return None
+
+
+def create_upload_token(claims: dict[str, Any], settings: Settings, ttl: timedelta) -> str:
+    """Signed, short-lived token describing a pending document upload, so the
+    upload can be finalized without storing pending uploads in the database."""
+    now = datetime.now(UTC)
+    payload = {**claims, "typ": "upload", "iat": now, "exp": now + ttl}
+    return jwt.encode(payload, settings.jwt_secret.get_secret_value(), algorithm=JWT_ALGORITHM)
+
+
+def decode_upload_token(token: str, settings: Settings) -> dict[str, Any] | None:
+    """The claims of a valid upload token, or ``None`` if invalid or expired."""
+    try:
+        payload = jwt.decode(
+            token,
+            settings.jwt_secret.get_secret_value(),
+            algorithms=[JWT_ALGORITHM],
+            options={"require": ["exp", "iat", "typ"]},
+        )
+    except jwt.PyJWTError:
+        return None
+    return payload if payload.get("typ") == "upload" else None
 
 
 def new_refresh_token() -> str:

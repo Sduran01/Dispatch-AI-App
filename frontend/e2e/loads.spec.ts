@@ -37,23 +37,25 @@ test("a dispatcher enters a load in facility local time, assigns it, and moves i
 
   await page.goto("/loads");
   await page.getByRole("link", { name: "New load" }).click();
+  await page.getByRole("link", { name: "Enter load details" }).click();
+  await expect(page).toHaveURL(/\/loads\/new\/manual$/);
   await page.getByLabel("Load number").fill("LD-1001");
   await page.getByLabel("Rate (USD, optional)").fill("2450.50");
   await page.getByLabel("Broker name").fill("TQL");
   await page.getByLabel("MC number").fill("411443");
 
-  const pickup = page.getByRole("group", { name: "Stop 1" });
+  const pickup = page.getByRole("group", { name: "Stop 1: Pickup 1" });
   await pickup.getByLabel("Address").fill("100 Main St");
   await pickup.getByLabel("City").fill("Fresno");
   await pickup.getByLabel("State").fill("ca");
   await expect(pickup.getByLabel("Time zone")).toContainText("America/Los_Angeles"); // From the state.
-  await pickup.getByLabel("Appointment / window start").fill("2026-12-01T08:00");
+  await pickup.getByLabel("Pickup appointment").fill("2026-12-01T08:00");
 
-  const delivery = page.getByRole("group", { name: "Stop 2" });
+  const delivery = page.getByRole("group", { name: "Stop 2: Delivery 1" });
   await delivery.getByLabel("Address").fill("5 Dock Rd");
   await delivery.getByLabel("City").fill("Dallas");
   await delivery.getByLabel("State").fill("TX");
-  await delivery.getByLabel("Appointment / window start").fill("2026-12-03T14:30");
+  await delivery.getByLabel("Delivery appointment").fill("2026-12-03T14:30");
 
   await page.getByLabel("Driver").click();
   await page.getByRole("option", { name: "Alex Driver" }).click();
@@ -98,7 +100,7 @@ test("the form warns about a likely duplicate load number", async ({ page }) => 
   await registerDispatcher(page);
   await createLoadViaApi(page, { load_number: "DUP-1", broker: { name: "TQL", mc_number: "411443" } });
 
-  await page.goto("/loads/new");
+  await page.goto("/loads/new/manual");
   await page.getByLabel("Broker name").fill("TQL");
   await page.getByLabel("MC number").fill("411443");
   await page.getByLabel("Load number").fill("DUP-1");
@@ -143,4 +145,24 @@ test("a booked load entered by mistake can be deleted", async ({ page }) => {
   await expect(page).toHaveURL(/\/loads$/);
   await expect(page.getByText("Load OOPS-1 deleted.")).toBeVisible();
   await expect(page.getByRole("row", { name: /OOPS-1/ })).toHaveCount(0);
+});
+
+test("stops are color-coded by type, toggle between types, and new pickups go after the last pickup", async ({
+  page,
+}) => {
+  await registerDispatcher(page);
+  await page.goto("/loads/new/manual");
+  await expect(page.getByRole("group", { name: "Stop 1: Pickup 1" })).toHaveAttribute("data-stop-type", "pickup");
+  await expect(page.getByRole("group", { name: "Stop 2: Delivery 1" })).toHaveAttribute("data-stop-type", "delivery");
+
+  await page.getByRole("button", { name: "Add delivery" }).click();
+  await page.getByRole("button", { name: "Add pickup" }).click();
+  // The new pickup is inserted after the existing pickup, before the deliveries.
+  await expect(page.getByRole("group", { name: "Stop 2: Pickup 2" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Stop 3: Delivery 1" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Stop 4: Delivery 2" })).toBeVisible();
+
+  await page.getByRole("radiogroup", { name: "Stop 4: Delivery 2 type" }).getByRole("radio", { name: "Pickup" }).click();
+  await expect(page.getByRole("group", { name: "Stop 4: Pickup 3" })).toHaveAttribute("data-stop-type", "pickup");
+  await expect(page.getByRole("group", { name: "Stop 4: Pickup 3" }).getByLabel("Shipper (optional)")).toBeVisible();
 });

@@ -34,6 +34,23 @@ export type Stop = Schemas["StopOut"];
 export type StopBrief = Schemas["StopBrief"];
 export type BrokerIn = Schemas["BrokerIn"];
 
+export type Document = Schemas["DocumentResponse"];
+export type DocumentPage = Schemas["DocumentPage"];
+export type DocumentRef = Schemas["DocumentRef"];
+export type DocType = Document["doc_type"];
+export type DocumentUpdate = Schemas["DocumentUpdate"];
+export type LinkTarget = Schemas["LinkTarget"];
+export type UploadResponse = Schemas["UploadResponse"];
+export type UploadRequest = Schemas["UploadRequest"];
+
+export type DocumentFilters = {
+  load_id?: number;
+  driver_id?: number;
+  truck_id?: number;
+  doc_type?: DocType;
+  unlinked?: boolean;
+};
+
 export type LoadFilters = {
   status?: LoadStatus[];
   driver_id?: number;
@@ -52,4 +69,7 @@ export type Permission =
   | "loads.create"
   | "loads.update"
   | "loads.assign"
-  | "loads.delete";
+  | "loads.delete"
+  | "documents.view_all"
+  | "documents.upload"
+  | "documents.manage";

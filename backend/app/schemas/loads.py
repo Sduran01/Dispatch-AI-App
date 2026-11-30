@@ -119,6 +119,11 @@ class LoadCreate(BaseModel):
     driver_id: int | None = None
     truck_id: int | None = None
     stops: Stops
+    document_ids: list[int] = Field(
+        default=[],
+        max_length=10,
+        description="Existing documents (e.g. the uploaded rate confirmation) to link to the load.",
+    )
 
 
 class LoadUpdate(BaseModel):

@@ -10,14 +10,14 @@
 - Auth and registration: dispatcher/driver/both registration, join codes, dispatcher approval, and JWT with rotating refresh tokens in httpOnly cookies. See `docs/api-design.md`.
 - Trucks and drivers: list, create, update, deactivate, and reactivate, scoped to the organization. Deactivation is blocked by active loads and disables a driver-only login. Drivers can read their own record.
 - Loads and stops: create, edit, assign, status flow, and delete, with facility-local appointment times, broker matching by MC/DOT, duplicate and double-booking warnings, and drivers' read-only view of their own loads (no rate).
+- Documents: uploads straight to S3/RustFS with presigned POSTs (PDF, JPEG, PNG up to 25 MB), verification of the stored file, duplicate warnings, linking to loads, drivers, and trucks, driver uploads (BOL, POD, CDL), and soft delete. New load starts from an uploaded rate confirmation (reviewed beside the form) or manual entry, with unfinished uploads to resume. Stops are color-coded by type.
 - Frontend foundation: Next.js app for login, registration, joining with a code or invite link, join requests, the organization's join code, trucks, drivers, and the driver's profile. Playwright end-to-end tests run against the real backend.
 
 **Next slices, in order** (each slice now ships its backend and its screens together)
 
-1. Documents: S3 upload through presigned URLs, document links, and soft delete.
-2. Rate confirmation extraction with human review.
-3. Hybrid search: full-text and pgvector.
-4. Read-only application agent (LangGraph).
+1. Rate confirmation extraction with human review: fills the New load review form from the uploaded document.
+2. Hybrid search: full-text and pgvector.
+3. Read-only application agent (LangGraph).
 
 Each slice is planned and approved before implementation. API conventions and permissions are recorded in `docs/api-design.md`.
 
@@ -60,7 +60,7 @@ This starts:
 
 - `postgres`: PostgreSQL 17 with pgvector.
 - `storage`: [RustFS](https://github.com/rustfs/rustfs), an S3-compatible object store used for documents during local development. Deployed environments use Amazon S3; the application code is the same. Its web console is at <http://localhost:9001>, and you sign in with `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` from `.env`.
-- `storage-init`: a one-shot AWS CLI job that creates the `S3_BUCKET` bucket if it does not exist, then exits.
+- `storage-init`: a one-shot AWS CLI job (`storage/init-buckets.sh`) that creates the `S3_BUCKET` bucket and a `<S3_BUCKET>-test` bucket for the automated tests if they do not exist, and applies `storage/cors.json` so the frontend (ports 3000 and 3001) can upload from the browser. Re-run it after changing that file: `docker compose up storage-init`. When deployed, the S3 bucket needs the same CORS rule for the app's domain.
 
 Wait until `postgres` and `storage` are healthy and `storage-init` has exited with code 0.
 

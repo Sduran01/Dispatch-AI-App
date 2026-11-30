@@ -6,6 +6,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/app-shell";
+import { DocumentsDialog, TRUCK_DOC_TYPES } from "@/components/documents/documents-panel";
 import { ActiveBadge, ConfirmDialog, StatusTabs, TableState } from "@/components/management";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,7 +28,8 @@ type Dialog =
   | { kind: "create" }
   | { kind: "edit"; truck: Truck }
   | { kind: "deactivate"; truck: Truck }
-  | { kind: "reactivate"; truck: Truck };
+  | { kind: "reactivate"; truck: Truck }
+  | { kind: "documents"; truck: Truck };
 
 function TrucksScreen() {
   const queryClient = useQueryClient();
@@ -111,6 +113,7 @@ function TrucksScreen() {
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                       <DropdownMenuItem onSelect={() => setDialog({ kind: "edit", truck })}>Edit</DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => setDialog({ kind: "documents", truck })}>Documents</DropdownMenuItem>
                       {truck.is_active ? (
                         <DropdownMenuItem variant="destructive" onSelect={() => setDialog({ kind: "deactivate", truck })}>
                           Deactivate
@@ -135,6 +138,17 @@ function TrucksScreen() {
         truck={dialog?.kind === "edit" ? dialog.truck : undefined}
         onSubmit={save}
       />
+      {dialog?.kind === "documents" && (
+        <DocumentsDialog
+          open
+          onOpenChange={(open) => !open && close()}
+          title={`Documents · Truck ${dialog.truck.unit_number}`}
+          filters={{ truck_id: dialog.truck.id }}
+          target={{ truck_id: dialog.truck.id }}
+          targetLabel={`truck ${dialog.truck.unit_number}`}
+          docTypes={TRUCK_DOC_TYPES}
+        />
+      )}
       {(dialog?.kind === "deactivate" || dialog?.kind === "reactivate") && (
         <ConfirmDialog
           open

@@ -21,11 +21,16 @@ class Permission(StrEnum):
     LOADS_UPDATE = "loads.update"
     LOADS_ASSIGN = "loads.assign"
     LOADS_DELETE = "loads.delete"
+    # Without documents.view_all, a user sees documents linked to their own loads or
+    # driver record, plus documents they uploaded (driver data scope).
+    DOCUMENTS_VIEW_ALL = "documents.view_all"
+    DOCUMENTS_UPLOAD = "documents.upload"
+    DOCUMENTS_MANAGE = "documents.manage"
 
 
 ROLE_PERMISSIONS: dict[str, frozenset[Permission]] = {
     "dispatcher": frozenset(Permission),
-    "driver": frozenset(),
+    "driver": frozenset({Permission.DOCUMENTS_UPLOAD}),
 }
 
 

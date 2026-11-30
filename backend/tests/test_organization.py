@@ -72,7 +72,7 @@ def test_approve_creates_driver_record_and_allows_login(
     assert login(driver, "driver@example.com").status_code == 200
     me = driver.get("/api/auth/me").json()
     assert me["roles"] == ["driver"]
-    assert me["permissions"] == []
+    assert me["permissions"] == ["documents.upload"]
     assert dispatcher.get("/api/organization/join-requests").json() == []
 
 

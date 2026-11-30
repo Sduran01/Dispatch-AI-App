@@ -113,6 +113,132 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Documents */
+        get: operations["list_documents_api_documents_get"];
+        put?: never;
+        /**
+         * Finalize Upload
+         * @description Step 3, after uploading the file to storage: verify it and save the document with
+         *     its links. Without links, the document is organization-level.
+         */
+        post: operations["finalize_upload_api_documents_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Upload
+         * @description Step 1: get a presigned POST for exactly this file (PDF, JPEG, or PNG, at most
+         *     25 MB) and an upload token. Also lists documents with the same SHA-256 that the
+         *     caller can see, so the UI can warn about duplicates.
+         */
+        post: operations["start_upload_api_documents_uploads_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{document_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Document */
+        get: operations["get_document_api_documents__document_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Document
+         * @description Soft delete (documents.manage, or the uploader).
+         */
+        delete: operations["delete_document_api_documents__document_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Document
+         * @description Rename or change the type (documents.manage).
+         */
+        patch: operations["update_document_api_documents__document_id__patch"];
+        trace?: never;
+    };
+    "/api/documents/{document_id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get File
+         * @description Redirect to a short-lived storage URL that shows the file inline.
+         */
+        get: operations["get_file_api_documents__document_id__file_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{document_id}/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Link
+         * @description Attach to a load, driver, or truck (documents.manage).
+         */
+        post: operations["add_link_api_documents__document_id__links_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{document_id}/links/{link_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Link */
+        delete: operations["remove_link_api_documents__document_id__links__link_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/drivers": {
         parameters: {
             query?: never;
@@ -545,6 +671,105 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** DocumentCreate */
+        DocumentCreate: {
+            /**
+             * Doc Type
+             * @enum {string}
+             */
+            doc_type: "rate_confirmation" | "bol" | "pod" | "invoice" | "lumper_receipt" | "w9" | "insurance" | "registration" | "cdl" | "other";
+            /**
+             * Links
+             * @default []
+             */
+            links: components["schemas"]["LinkTarget"][];
+            /**
+             * Title
+             * @description Defaults to the file name.
+             */
+            title?: string | null;
+            /** Upload Token */
+            upload_token: string;
+        };
+        /** DocumentPage */
+        DocumentPage: {
+            /** Items */
+            items: components["schemas"]["DocumentResponse"][];
+            /** Total */
+            total: number;
+        };
+        /** DocumentRef */
+        DocumentRef: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Doc Type
+             * @enum {string}
+             */
+            doc_type: "rate_confirmation" | "bol" | "pod" | "invoice" | "lumper_receipt" | "w9" | "insurance" | "registration" | "cdl" | "other";
+            /** Id */
+            id: number;
+            /**
+             * Links
+             * @description Labels such as 'Load 48213' or 'Unit 7'.
+             */
+            links: string[];
+            /** Title */
+            title: string;
+        };
+        /** DocumentResponse */
+        DocumentResponse: {
+            /**
+             * Can Delete
+             * @description Whether the caller may delete this document.
+             */
+            can_delete: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Doc Type
+             * @enum {string}
+             */
+            doc_type: "rate_confirmation" | "bol" | "pod" | "invoice" | "lumper_receipt" | "w9" | "insurance" | "registration" | "cdl" | "other";
+            /** Id */
+            id: number;
+            /** Links */
+            links: components["schemas"]["LinkOut"][];
+            /**
+             * Mime Type
+             * @enum {string}
+             */
+            mime_type: "application/pdf" | "image/jpeg" | "image/png";
+            /** Original Filename */
+            original_filename: string;
+            /** Sha256 */
+            sha256: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Status */
+            status: string;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            uploaded_by: components["schemas"]["UploaderRef"];
+        };
+        /** DocumentUpdate */
+        DocumentUpdate: {
+            /** Doc Type */
+            doc_type?: ("rate_confirmation" | "bol" | "pod" | "invoice" | "lumper_receipt" | "w9" | "insurance" | "registration" | "cdl" | "other") | null;
+            /** Title */
+            title?: string | null;
+        };
         /** DriverCreate */
         DriverCreate: {
             /** Cdl Number */
@@ -637,6 +862,31 @@ export interface components {
             /** User Id */
             user_id: number;
         };
+        /** LinkOut */
+        LinkOut: {
+            /** Driver Id */
+            driver_id: number | null;
+            /** Id */
+            id: number;
+            /** Label */
+            label: string;
+            /** Load Id */
+            load_id: number | null;
+            /** Truck Id */
+            truck_id: number | null;
+        };
+        /**
+         * LinkTarget
+         * @description Exactly one of load_id, driver_id, or truck_id.
+         */
+        LinkTarget: {
+            /** Driver Id */
+            driver_id?: number | null;
+            /** Load Id */
+            load_id?: number | null;
+            /** Truck Id */
+            truck_id?: number | null;
+        };
         /** LoadCreate */
         LoadCreate: {
             broker?: components["schemas"]["BrokerIn"] | null;
@@ -648,6 +898,12 @@ export interface components {
             broker_contact_phone?: string | null;
             /** Commodity */
             commodity?: string | null;
+            /**
+             * Document Ids
+             * @description Existing documents (e.g. the uploaded rate confirmation) to link to the load.
+             * @default []
+             */
+            document_ids: number[];
             /** Driver Id */
             driver_id?: number | null;
             /** Equipment Type */
@@ -1007,6 +1263,58 @@ export interface components {
             /** Vin */
             vin?: string | null;
         };
+        /** UploadRequest */
+        UploadRequest: {
+            /** Filename */
+            filename: string;
+            /**
+             * Mime Type
+             * @enum {string}
+             */
+            mime_type: "application/pdf" | "image/jpeg" | "image/png";
+            /**
+             * Sha256
+             * @description Hex SHA-256 of the file, for the duplicate warning.
+             */
+            sha256: string;
+            /**
+             * Size Bytes
+             * @description At most 25 MB.
+             */
+            size_bytes: number;
+        };
+        /** UploadResponse */
+        UploadResponse: {
+            /**
+             * Duplicates
+             * @description Documents with the same contents that the caller can see.
+             */
+            duplicates: components["schemas"]["DocumentRef"][];
+            /**
+             * Fields
+             * @description Form fields to send before the file field, which must be named 'file'.
+             */
+            fields: {
+                [key: string]: string;
+            };
+            /**
+             * Upload Token
+             * @description Send to POST /api/documents after uploading.
+             */
+            upload_token: string;
+            /**
+             * Url
+             * @description Storage URL for a multipart/form-data POST.
+             */
+            url: string;
+        };
+        /** UploaderRef */
+        UploaderRef: {
+            /** Full Name */
+            full_name: string;
+            /** Id */
+            id: number;
+        };
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -1200,6 +1508,321 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RegisterResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_documents_api_documents_get: {
+        parameters: {
+            query?: {
+                load_id?: number | null;
+                driver_id?: number | null;
+                truck_id?: number | null;
+                doc_type?: ("rate_confirmation" | "bol" | "pod" | "invoice" | "lumper_receipt" | "w9" | "insurance" | "registration" | "cdl" | "other") | null;
+                /** @description Only documents with no links. */
+                unlinked?: boolean;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    finalize_upload_api_documents_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_upload_api_documents_uploads_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_document_api_documents__document_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: number;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_document_api_documents__document_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: number;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_document_api_documents__document_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: number;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_file_api_documents__document_id__file_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: number;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            307: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_link_api_documents__document_id__links_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: number;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkTarget"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_link_api_documents__document_id__links__link_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: number;
+                link_id: number;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentResponse"];
                 };
             };
             /** @description Validation Error */

@@ -3,7 +3,7 @@
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
 import * as api from "@/lib/api/endpoints";
-import type { ActiveStatus, LoadFilters } from "@/lib/api/types";
+import type { ActiveStatus, DocumentFilters, LoadFilters } from "@/lib/api/types";
 
 const PAGE_SIZE = 50;
 
@@ -35,5 +35,10 @@ export const queries = {
       queryFn: () => api.loads.list(filters, { limit: 20, offset: 0 }),
       enabled,
     }),
+  // Every document query starts with "documents".
+  documents: (filters: DocumentFilters) =>
+    queryOptions({ queryKey: ["documents", "list", filters], queryFn: () => api.documents.list(filters) }),
+  document: (id: number) =>
+    queryOptions({ queryKey: ["documents", "detail", id], queryFn: () => api.documents.get(id) }),
   load: (id: number) => queryOptions({ queryKey: ["loads", "detail", id], queryFn: () => api.loads.get(id) }),
 };

@@ -1,0 +1,156 @@
+"""Documents. Uploads go straight to storage through presigned POSTs; see
+services/documents.py for the flow, permissions, and the driver data scope."""
+
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Query, status
+from fastapi.responses import RedirectResponse, Response
+
+from app.api.deps import CurrentUserDep, DbConn, S3Dep, SettingsDep
+from app.schemas.documents import (
+    DocType,
+    DocumentCreate,
+    DocumentPage,
+    DocumentRef,
+    DocumentResponse,
+    DocumentUpdate,
+    LinkOut,
+    LinkTarget,
+    UploaderRef,
+    UploadRequest,
+    UploadResponse,
+)
+from app.services import documents
+
+router = APIRouter(tags=["documents"])
+
+
+def to_response(row: dict[str, Any]) -> DocumentResponse:
+    return DocumentResponse(
+        id=row["id"],
+        title=row["title"],
+        doc_type=row["doc_type"],
+        original_filename=row["original_filename"],
+        mime_type=row["mime_type"],
+        size_bytes=row["size_bytes"],
+        sha256=row["sha256"],
+        status=row["status"],
+        uploaded_by=UploaderRef(id=row["uploaded_by"], full_name=row["uploaded_by_name"]),
+        links=[
+            LinkOut(
+                id=link["id"],
+                load_id=link["load_id"],
+                driver_id=link["driver_id"],
+                truck_id=link["truck_id"],
+                label=link["label"],
+            )
+            for link in row["links"]
+        ],
+        can_delete=row["can_delete"],
+        created_at=row["created_at"],
+        updated_at=row["updated_at"],
+    )
+
+
+@router.post("/uploads", response_model=UploadResponse)
+async def start_upload(
+    body: UploadRequest, user: CurrentUserDep, conn: DbConn, s3: S3Dep, settings: SettingsDep
+) -> UploadResponse:
+    """Step 1: get a presigned POST for exactly this file (PDF, JPEG, or PNG, at most
+    25 MB) and an upload token. Also lists documents with the same SHA-256 that the
+    caller can see, so the UI can warn about duplicates."""
+    result = await documents.start_upload(conn, user, s3, settings, body)
+    return UploadResponse(
+        upload_token=result["upload_token"],
+        url=result["url"],
+        fields=result["fields"],
+        duplicates=[
+            DocumentRef(
+                id=row["id"],
+                title=row["title"],
+                doc_type=row["doc_type"],
+                created_at=row["created_at"],
+                links=[link["label"] for link in row["links"]],
+            )
+            for row in result["duplicates"]
+        ],
+    )
+
+
+@router.post("", status_code=status.HTTP_201_CREATED, response_model=DocumentResponse)
+async def finalize_upload(
+    body: DocumentCreate, user: CurrentUserDep, conn: DbConn, s3: S3Dep, settings: SettingsDep
+) -> DocumentResponse:
+    """Step 3, after uploading the file to storage: verify it and save the document with
+    its links. Without links, the document is organization-level."""
+    return to_response(await documents.finalize_upload(conn, user, s3, settings, body))
+
+
+@router.get("", response_model=DocumentPage)
+async def list_documents(
+    user: CurrentUserDep,
+    conn: DbConn,
+    load_id: int | None = None,
+    driver_id: int | None = None,
+    truck_id: int | None = None,
+    doc_type: DocType | None = None,
+    unlinked: Annotated[bool, Query(description="Only documents with no links.")] = False,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> DocumentPage:
+    rows, total = await documents.list_documents(
+        conn,
+        user,
+        load_id=load_id,
+        driver_id=driver_id,
+        truck_id=truck_id,
+        doc_type=doc_type,
+        unlinked=unlinked,
+        limit=limit,
+        offset=offset,
+    )
+    return DocumentPage(items=[to_response(row) for row in rows], total=total)
+
+
+@router.get("/{document_id}", response_model=DocumentResponse)
+async def get_document(document_id: int, user: CurrentUserDep, conn: DbConn) -> DocumentResponse:
+    return to_response(await documents.get_document(conn, user, document_id))
+
+
+@router.get("/{document_id}/file", status_code=status.HTTP_307_TEMPORARY_REDIRECT)
+async def get_file(
+    document_id: int, user: CurrentUserDep, conn: DbConn, s3: S3Dep, settings: SettingsDep
+) -> RedirectResponse:
+    """Redirect to a short-lived storage URL that shows the file inline."""
+    url = await documents.file_url(conn, user, s3, settings, document_id)
+    return RedirectResponse(url, headers={"Cache-Control": "no-store"})
+
+
+@router.patch("/{document_id}", response_model=DocumentResponse)
+async def update_document(
+    document_id: int, body: DocumentUpdate, user: CurrentUserDep, conn: DbConn
+) -> DocumentResponse:
+    """Rename or change the type (documents.manage)."""
+    return to_response(await documents.update_document(conn, user, document_id, body))
+
+
+@router.post("/{document_id}/links", response_model=DocumentResponse)
+async def add_link(
+    document_id: int, body: LinkTarget, user: CurrentUserDep, conn: DbConn
+) -> DocumentResponse:
+    """Attach to a load, driver, or truck (documents.manage)."""
+    return to_response(await documents.add_link(conn, user, document_id, body))
+
+
+@router.delete("/{document_id}/links/{link_id}", response_model=DocumentResponse)
+async def remove_link(
+    document_id: int, link_id: int, user: CurrentUserDep, conn: DbConn
+) -> DocumentResponse:
+    return to_response(await documents.remove_link(conn, user, document_id, link_id))
+
+
+@router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_document(document_id: int, user: CurrentUserDep, conn: DbConn) -> Response:
+    """Soft delete (documents.manage, or the uploader)."""
+    await documents.delete_document(conn, user, document_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

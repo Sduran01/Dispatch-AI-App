@@ -5,7 +5,13 @@ import type {
   Driver,
   DriverCreate,
   DriverUpdate,
+  Document,
+  DocumentFilters,
+  DocumentPage,
+  DocType,
+  DocumentUpdate,
   JoinRequest,
+  LinkTarget,
   Load,
   LoadCreate,
   LoadFilters,
@@ -19,6 +25,8 @@ import type {
   Truck,
   TruckCreate,
   TruckUpdate,
+  UploadRequest,
+  UploadResponse,
 } from "./types";
 
 export const auth = {
@@ -82,4 +90,33 @@ export const loads = {
   setStatus: (id: number, status: LoadStatus) =>
     request<Load>(`/api/loads/${id}/status`, { method: "POST", body: { status } }),
   remove: (id: number) => request<void>(`/api/loads/${id}`, { method: "DELETE" }),
+};
+
+export const documents = {
+  startUpload: (body: UploadRequest) =>
+    request<UploadResponse>("/api/documents/uploads", { method: "POST", body }),
+  finalize: (body: { upload_token: string; doc_type: DocType; title?: string | null; links?: LinkTarget[] }) =>
+    request<Document>("/api/documents", { method: "POST", body }),
+  list: (filters: DocumentFilters, page = { limit: 100, offset: 0 }) =>
+    request<DocumentPage>("/api/documents", {
+      query: {
+        load_id: filters.load_id?.toString(),
+        driver_id: filters.driver_id?.toString(),
+        truck_id: filters.truck_id?.toString(),
+        doc_type: filters.doc_type,
+        unlinked: filters.unlinked ? "true" : undefined,
+        limit: String(page.limit),
+        offset: String(page.offset),
+      },
+    }),
+  get: (id: number) => request<Document>(`/api/documents/${id}`),
+  /** Same-origin URL that redirects to a short-lived storage link (use in href/src). */
+  fileUrl: (id: number) => `/api/documents/${id}/file`,
+  update: (id: number, body: DocumentUpdate) =>
+    request<Document>(`/api/documents/${id}`, { method: "PATCH", body }),
+  addLink: (id: number, target: LinkTarget) =>
+    request<Document>(`/api/documents/${id}/links`, { method: "POST", body: target }),
+  removeLink: (id: number, linkId: number) =>
+    request<Document>(`/api/documents/${id}/links/${linkId}`, { method: "DELETE" }),
+  remove: (id: number) => request<void>(`/api/documents/${id}`, { method: "DELETE" }),
 };

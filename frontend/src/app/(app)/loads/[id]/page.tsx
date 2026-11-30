@@ -7,6 +7,11 @@ import { useParams, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
+import {
+  DocumentsPanel,
+  DRIVER_LOAD_DOC_TYPES,
+  LOAD_DOC_TYPES,
+} from "@/components/documents/documents-panel";
 import { FullPageMessage, FullPageSpinner } from "@/components/full-page";
 import { StatusBadge } from "@/components/loads/status-badge";
 import { ConfirmDialog, errorMessage } from "@/components/management";
@@ -239,7 +244,23 @@ export default function LoadDetailPage() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
-        <StopsCard stops={load.stops} />
+        <div className="flex flex-col gap-6">
+          <StopsCard stops={load.stops} />
+          <Card>
+            <CardHeader>
+              <CardTitle>Documents</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <DocumentsPanel
+                filters={{ load_id: load.id }}
+                target={{ load_id: load.id }}
+                targetLabel={`load ${load.load_number}`}
+                docTypes={can("documents.manage") ? LOAD_DOC_TYPES : DRIVER_LOAD_DOC_TYPES}
+                emptyText="No documents yet. Upload the rate confirmation, BOL, or POD."
+              />
+            </CardContent>
+          </Card>
+        </div>
         <div className="flex flex-col gap-6">
           <Card>
             <CardHeader>

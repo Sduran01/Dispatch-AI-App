@@ -19,7 +19,7 @@ from app.core.errors import BadRequestError, ConflictError, ForbiddenError, NotF
 from app.core.permissions import Permission
 from app.repositories import drivers, loads, trucks
 from app.schemas.loads import LoadCreate, LoadUpdate
-from app.services import brokers
+from app.services import brokers, documents
 from app.services.auth import CurrentUser
 
 Row = dict[str, Any]
@@ -108,12 +108,14 @@ async def create_load(conn: AsyncConnection, actor: CurrentUser, data: LoadCreat
         _require(actor, Permission.LOADS_ASSIGN)
         await _require_assignable(conn, actor, data.driver_id, data.truck_id)
 
-    fields = data.model_dump(exclude={"broker", "stops"})
+    fields = data.model_dump(exclude={"broker", "stops", "document_ids"})
     fields["broker_id"] = await brokers.find_or_create(conn, data.broker) if data.broker else None
     load_id = await loads.create(
         conn, organization_id=actor.organization_id, created_by=actor.id, **fields
     )
     await loads.replace_stops(conn, load_id, [stop.model_dump() for stop in data.stops])
+    if data.document_ids:
+        await documents.attach_to_load(conn, actor, data.document_ids, load_id)
     return await get_load(conn, actor, load_id)
 
 

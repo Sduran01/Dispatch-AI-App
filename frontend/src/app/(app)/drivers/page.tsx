@@ -6,6 +6,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/app-shell";
+import { DocumentsDialog, DRIVER_DOC_TYPES } from "@/components/documents/documents-panel";
 import { ActiveBadge, ConfirmDialog, StatusTabs, TableState } from "@/components/management";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -27,7 +28,8 @@ type Dialog =
   | { kind: "create" }
   | { kind: "edit"; driver: Driver }
   | { kind: "deactivate"; driver: Driver }
-  | { kind: "reactivate"; driver: Driver };
+  | { kind: "reactivate"; driver: Driver }
+  | { kind: "documents"; driver: Driver };
 
 function DriversScreen() {
   const queryClient = useQueryClient();
@@ -119,6 +121,7 @@ function DriversScreen() {
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                       <DropdownMenuItem onSelect={() => setDialog({ kind: "edit", driver })}>Edit</DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => setDialog({ kind: "documents", driver })}>Documents</DropdownMenuItem>
                       {driver.is_active ? (
                         <DropdownMenuItem variant="destructive" onSelect={() => setDialog({ kind: "deactivate", driver })}>
                           Deactivate
@@ -143,6 +146,17 @@ function DriversScreen() {
         driver={dialog?.kind === "edit" ? dialog.driver : undefined}
         onSubmit={save}
       />
+      {dialog?.kind === "documents" && (
+        <DocumentsDialog
+          open
+          onOpenChange={(open) => !open && close()}
+          title={`Documents · ${dialog.driver.full_name}`}
+          filters={{ driver_id: dialog.driver.id }}
+          target={{ driver_id: dialog.driver.id }}
+          targetLabel={dialog.driver.full_name}
+          docTypes={DRIVER_DOC_TYPES}
+        />
+      )}
       {(dialog?.kind === "deactivate" || dialog?.kind === "reactivate") && (
         <ConfirmDialog
           open

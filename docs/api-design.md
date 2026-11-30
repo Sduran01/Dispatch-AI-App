@@ -23,11 +23,11 @@ Validation errors (`422`) also include `details`, a list of `{loc, msg, type}`.
 
 | Status | Meaning | Example codes |
 |---|---|---|
-| 400 | Request is well-formed but not acceptable | `invalid_join_code`, `driver_not_linkable`, `truck_not_assignable`, `driver_not_assignable`, `driver_inactive`, `assignment_required` |
+| 400 | Request is well-formed but not acceptable | `invalid_join_code`, `driver_not_linkable`, `truck_not_assignable`, `driver_not_assignable`, `driver_inactive`, `assignment_required`, `upload_invalid`, `upload_not_found`, `link_not_allowed`, `document_not_found` |
 | 401 | Not authenticated, or session invalid | `not_authenticated`, `invalid_credentials`, `session_expired`, `session_revoked` |
 | 403 | Authenticated but not allowed | `forbidden`, `account_pending`, `account_inactive`, `csrf_origin_rejected` |
 | 404 | Not found, or outside the caller's organization | `not_found` |
-| 409 | Conflicts with existing data | `email_taken`, `usdot_taken`, `unit_number_taken`, `truck_has_active_loads`, `driver_has_active_loads`, `invalid_status_transition`, `load_not_deletable`, `broker_identifier_conflict` |
+| 409 | Conflicts with existing data | `email_taken`, `usdot_taken`, `unit_number_taken`, `truck_has_active_loads`, `driver_has_active_loads`, `invalid_status_transition`, `load_not_deletable`, `broker_identifier_conflict`, `upload_already_saved`, `link_exists` |
 | 422 | Request validation failed | `validation_error` |
 
 ## 2. Authentication
@@ -62,6 +62,9 @@ Permissions are defined in code (`backend/app/core/permissions.py`), and routes 
 | `loads.update` | ✓ | | Edit loads and change their status |
 | `loads.assign` | ✓ | | Set or change a load's driver and truck |
 | `loads.delete` | ✓ | | Hard-delete loads entered by mistake |
+| `documents.view_all` | ✓ | | See every document in the organization. Without it, a user sees documents they uploaded and documents linked to their own driver record or to loads assigned to it |
+| `documents.upload` | ✓ | ✓ | Upload documents. Drivers attach them only to loads assigned to them and to their own driver record, and can delete their own uploads |
+| `documents.manage` | ✓ | | Rename, change type, attach and detach, and delete any document |
 
 Some endpoints are limited by data scope instead of a permission. For example, `GET /api/drivers/me` returns the caller's own driver record to any authenticated user who has one, and `GET /api/loads` returns a driver's own loads.
 
@@ -127,7 +130,7 @@ Driver responses include `user_id` (the linked account, or `null`) and `current_
 | Method | Path | Permission | Description |
 |---|---|---|---|
 | GET | `` | Authenticated (scoped) | `{items, total}`, ordered by first pickup, newest first. Filters: `status` (repeatable), `driver_id`, `truck_id`, `load_number` (exact; used for duplicate warnings), `limit` (≤ 200, default 50), `offset`. Rows include the first pickup and last delivery. |
-| POST | `` | `loads.create` (+ `loads.assign` to set a driver or truck) | Creates a `booked` load and its stops in one transaction (`201`). Optional `broker {name, mc_number?, dot_number?}` is matched by MC or DOT, or created; MC and DOT of two different brokers return `409 broker_identifier_conflict`. |
+| POST | `` | `loads.create` (+ `loads.assign` to set a driver or truck) | Creates a `booked` load and its stops in one transaction (`201`). Optional `document_ids` (e.g. the uploaded rate confirmation) are linked to the load in the same transaction; a document the caller can't see returns `400 document_not_found`. Optional `broker {name, mc_number?, dot_number?}` is matched by MC or DOT, or created; MC and DOT of two different brokers return `409 broker_identifier_conflict`. |
 | GET | `/{load_id}` | Authenticated (scoped) | The load with its stops. A driver gets `404` for loads that are not theirs. |
 | PATCH | `/{load_id}` | `loads.update` (+ `loads.assign` to change the driver or truck) | Partial update. `stops`, when present, replaces all stops. `broker: null` removes the broker. A newly assigned driver or truck must be active (`400 driver_not_assignable` / `truck_not_assignable`); a dispatched, in-transit, or delivered load cannot lose its driver or truck (`400 assignment_required`). |
 | POST | `/{load_id}/status` | `loads.update` | `{status}`. One step forward or back, cancel, or restore (see below). Disallowed moves return `409 invalid_status_transition`; moving to `dispatched` or later without a driver and truck returns `400 assignment_required`. Moving into an active status re-checks that the assigned driver and truck are active. |
@@ -148,10 +151,32 @@ Status transitions:
 - **Stops:** at least one pickup and one delivery, in any order (at most 20). `state` is a two-letter code. `window_start` and `window_end` are ISO 8601 timestamps with an offset; a stop with a window needs `timezone` (an IANA zone such as `America/Chicago`), which the frontend uses to enter and show facility-local times.
 - **Rate** is a decimal string (`"2450.50"`), so cents are never rounded.
 
+### 4.6 Documents (`/api/documents`)
+
+Files go straight from the browser to storage (S3; RustFS locally) with presigned POSTs; the API never receives file bytes from the browser.
+
+1. `POST /uploads` with `{filename, mime_type, size_bytes, sha256}`. Accepts PDF, JPEG, and PNG up to 25 MB. Returns `{upload_token, url, fields, duplicates}`: a presigned POST that storage accepts only for exactly that size and content type (valid 15 minutes), a signed upload token (60 minutes) bound to the caller, and `duplicates`, the visible documents with the same SHA-256.
+2. The browser posts `fields` and then the file (field name `file`) to `url`. The bucket's CORS rule must allow the app's origin.
+3. `POST ` with `{upload_token, doc_type, title?, links[]}`. The API reads the stored object, checks its size and file signature (`%PDF-`, JPEG, PNG), computes its SHA-256, and saves the document and links in one transaction (`201`). A missing file returns `400 upload_not_found`; a mismatching file is deleted from storage and returns `400 upload_invalid`; an expired, tampered, or another user's token returns `400 upload_invalid`; a token used twice returns `409 upload_already_saved`.
+
+| Method | Path | Permission | Description |
+|---|---|---|---|
+| POST | `/uploads` | `documents.upload` | Step 1. |
+| POST | `` | `documents.upload` | Step 3. Each link is `{load_id}`, `{driver_id}`, or `{truck_id}`; targets the caller may not use return `400 link_not_allowed`. No links means organization-level. |
+| GET | `` | Authenticated (scoped) | `{items, total}`, newest first. Filters: `load_id`, `driver_id`, `truck_id`, `doc_type`, `unlinked=true`, `limit`, `offset`. |
+| GET | `/{id}` | Authenticated (scoped) | The document with labeled links (`"Load 48213"`, `"Unit 7"`, a driver's name) and `can_delete`. Drivers only see links to their own loads and record. |
+| GET | `/{id}/file` | Authenticated (scoped) | `307` redirect to a 5-minute presigned URL that shows the file inline. Usable as an `href`, `<iframe>`, or `<img>` source. |
+| PATCH | `/{id}` | `documents.manage` | `title`, `doc_type`. |
+| POST | `/{id}/links` | `documents.manage` | Attach to a load, driver, or truck in the organization. Already attached: `409 link_exists`. |
+| DELETE | `/{id}/links/{link_id}` | `documents.manage` | Detach. |
+| DELETE | `/{id}` | `documents.manage`, or the uploader | Soft delete (`204`): hidden from every view, duplicate check, and (later) search. The file stays in storage. |
+
 ## 5. Deferred
 
 - Rate limiting for `register`, `login`, and `refresh` (for example AWS WAF or middleware).
 - Email verification and password reset.
 - Personal single-use invitations.
 - Periodic cleanup of expired and revoked refresh tokens.
+- Cleanup of files uploaded to storage but never saved as documents (abandoned uploads), e.g. with a storage lifecycle rule.
+- Restoring soft-deleted documents.
 - A grace period for refreshes from several tabs at once, if reuse detection logs users out in practice.

@@ -1,7 +1,8 @@
 """Run the API against the test database for the frontend's Playwright tests.
 
 Empties the test database's data tables (keeping roles and schema_migrations),
-then serves the app. Used by frontend/playwright.config.ts:
+then serves the app with the "<bucket>-test" storage bucket. Used by
+frontend/playwright.config.ts:
 
     uv run python -m scripts.serve_e2e --port 8001 --origin http://localhost:3001
 
@@ -61,8 +62,10 @@ def main() -> None:
     url = test_database_url()
     reset(url)
     # Real environment variables take precedence over .env in the app's settings.
+    bucket = os.environ.get("S3_BUCKET") or dotenv_values(REPO_ROOT / ".env").get("S3_BUCKET")
     os.environ.update(
         DATABASE_URL=url,
+        S3_BUCKET=f"{bucket}-test",  # Created by storage-init; keeps test files out of dev.
         APP_ENV="test",
         COOKIE_SECURE="false",
         CORS_ORIGINS=json.dumps([args.origin]),

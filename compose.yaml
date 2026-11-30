@@ -47,7 +47,9 @@ services:
       timeout: 3s
       retries: 10
 
-  # One-shot job that creates the documents bucket if it does not exist.
+  # One-shot job: creates the documents bucket and the tests' "<bucket>-test"
+  # bucket if they do not exist, and adds a CORS rule so the frontend can upload
+  # to them from the browser (presigned POST). Safe to re-run.
   storage-init:
     image: amazon/aws-cli:2.42.5
     restart: "no"
@@ -62,11 +64,11 @@ services:
       AWS_DEFAULT_REGION: ${S3_REGION:-us-east-1}
       S3_BUCKET: ${S3_BUCKET}
 
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - >-
-        aws --endpoint-url http://storage:9000 s3api head-bucket --bucket "$$S3_BUCKET" 2>/dev/null
-        || aws --endpoint-url http://storage:9000 s3api create-bucket --bucket "$$S3_BUCKET"
+    volumes:
+      - ./storage/init-buckets.sh:/init-buckets.sh:ro
+      - ./storage/cors.json:/cors.json:ro
+
+    entrypoint: ["/bin/sh", "/init-buckets.sh"]
 
 volumes:
   postgres_data:
