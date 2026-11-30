@@ -34,14 +34,16 @@ test("a driver joins with the invite link and the dispatcher approves them", asy
   await expect(page.getByText("Drew Driver approved.")).toBeVisible();
   await expect(page.getByText("No pending requests.")).toBeVisible();
 
-  // The driver can now log in and sees only their profile.
+  // The driver can now log in: their loads and profile, nothing else.
   await logIn(driver, driverEmail);
-  await expect(driver).toHaveURL(/\/me$/);
-  await expect(driver.getByRole("main").getByText("Drew Driver", { exact: true })).toBeVisible();
+  await expect(driver).toHaveURL(/\/loads$/);
+  await expect(driver.getByRole("heading", { name: "My loads" })).toBeVisible();
   await expect(driver.getByRole("link", { name: "Drivers" })).toHaveCount(0);
+  await driver.getByRole("link", { name: "My profile" }).click();
+  await expect(driver.getByRole("main").getByText("Drew Driver", { exact: true })).toBeVisible();
 
   await driver.goto("/drivers");
-  await expect(driver).toHaveURL(/\/me$/);
+  await expect(driver).toHaveURL(/\/loads$/);
 });
 
 test("a wrong join code is shown on the field", async ({ page }) => {

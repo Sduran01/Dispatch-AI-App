@@ -216,6 +216,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/loads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Loads
+         * @description Dispatchers see all loads in the organization; drivers see loads assigned to them.
+         *     Ordered by first pickup, newest first. `load_number` matches exactly (used to warn
+         *     about likely duplicates).
+         */
+        get: operations["list_loads_api_loads_get"];
+        put?: never;
+        /**
+         * Create Load
+         * @description Create a booked load with its stops in one transaction. Requires loads.create, and
+         *     loads.assign when a driver or truck is set. The broker is matched by MC/DOT number or
+         *     created.
+         */
+        post: operations["create_load_api_loads_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/loads/{load_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Load */
+        get: operations["get_load_api_loads__load_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Load
+         * @description Hard delete for mistaken entries (loads.delete). Not allowed for invoiced or paid loads.
+         */
+        delete: operations["delete_load_api_loads__load_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Load
+         * @description Partial update (loads.update; loads.assign to change the driver or truck).
+         *     `stops`, when present, replaces all stops. `broker: null` removes the broker.
+         */
+        patch: operations["update_load_api_loads__load_id__patch"];
+        trace?: never;
+    };
+    "/api/loads/{load_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change Status
+         * @description Move one step forward or back, cancel, or restore (see docs/api-design.md).
+         */
+        post: operations["change_status_api_loads__load_id__status_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/organization/join-code": {
         parameters: {
             query?: never;
@@ -447,6 +521,30 @@ export interface components {
             /** User Id */
             user_id: number;
         };
+        /**
+         * BrokerIn
+         * @description Matched by MC or DOT number; created if neither matches. Shared broker data
+         *     is never edited through a load.
+         */
+        BrokerIn: {
+            /** Dot Number */
+            dot_number?: string | null;
+            /** Mc Number */
+            mc_number?: string | null;
+            /** Name */
+            name: string;
+        };
+        /** BrokerOut */
+        BrokerOut: {
+            /** Dot Number */
+            dot_number: string | null;
+            /** Id */
+            id: number;
+            /** Mc Number */
+            mc_number: string | null;
+            /** Name */
+            name: string;
+        };
         /** DriverCreate */
         DriverCreate: {
             /** Cdl Number */
@@ -457,6 +555,13 @@ export interface components {
             full_name: string;
             /** Phone */
             phone?: string | null;
+        };
+        /** DriverRef */
+        DriverRef: {
+            /** Full Name */
+            full_name: string;
+            /** Id */
+            id: number;
         };
         /** DriverResponse */
         DriverResponse: {
@@ -531,6 +636,149 @@ export interface components {
             requested_at: string;
             /** User Id */
             user_id: number;
+        };
+        /** LoadCreate */
+        LoadCreate: {
+            broker?: components["schemas"]["BrokerIn"] | null;
+            /** Broker Contact Email */
+            broker_contact_email?: string | null;
+            /** Broker Contact Name */
+            broker_contact_name?: string | null;
+            /** Broker Contact Phone */
+            broker_contact_phone?: string | null;
+            /** Commodity */
+            commodity?: string | null;
+            /** Driver Id */
+            driver_id?: number | null;
+            /** Equipment Type */
+            equipment_type?: ("dry_van" | "reefer" | "flatbed" | "step_deck" | "power_only" | "box_truck" | "hotshot" | "other") | null;
+            /** Load Number */
+            load_number: string;
+            /** Notes */
+            notes?: string | null;
+            /** Rate */
+            rate?: number | string | null;
+            /** Stops */
+            stops: components["schemas"]["StopIn"][];
+            /** Truck Id */
+            truck_id?: number | null;
+            /** Weight Lbs */
+            weight_lbs?: number | null;
+        };
+        /** LoadPage */
+        LoadPage: {
+            /** Items */
+            items: components["schemas"]["LoadSummary"][];
+            /** Total */
+            total: number;
+        };
+        /** LoadResponse */
+        LoadResponse: {
+            broker: components["schemas"]["BrokerOut"] | null;
+            /** Broker Contact Email */
+            broker_contact_email: string | null;
+            /** Broker Contact Name */
+            broker_contact_name: string | null;
+            /** Broker Contact Phone */
+            broker_contact_phone: string | null;
+            /** Commodity */
+            commodity: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            driver: components["schemas"]["DriverRef"] | null;
+            /** Equipment Type */
+            equipment_type: ("dry_van" | "reefer" | "flatbed" | "step_deck" | "power_only" | "box_truck" | "hotshot" | "other") | null;
+            /** Id */
+            id: number;
+            /** Load Number */
+            load_number: string;
+            /** Notes */
+            notes: string | null;
+            /**
+             * Rate
+             * @description Omitted for users who only see their own loads (drivers).
+             */
+            rate?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "booked" | "dispatched" | "in_transit" | "delivered" | "invoiced" | "paid" | "cancelled";
+            /** Stops */
+            stops: components["schemas"]["StopOut"][];
+            truck: components["schemas"]["TruckSummary"] | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Weight Lbs */
+            weight_lbs: number | null;
+        };
+        /** LoadSummary */
+        LoadSummary: {
+            /** Broker Name */
+            broker_name: string | null;
+            driver: components["schemas"]["DriverRef"] | null;
+            /** Equipment Type */
+            equipment_type: ("dry_van" | "reefer" | "flatbed" | "step_deck" | "power_only" | "box_truck" | "hotshot" | "other") | null;
+            first_pickup: components["schemas"]["StopBrief"] | null;
+            /** Id */
+            id: number;
+            last_delivery: components["schemas"]["StopBrief"] | null;
+            /** Load Number */
+            load_number: string;
+            /**
+             * Rate
+             * @description Omitted for users who only see their own loads (drivers).
+             */
+            rate?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "booked" | "dispatched" | "in_transit" | "delivered" | "invoiced" | "paid" | "cancelled";
+            truck: components["schemas"]["TruckSummary"] | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * LoadUpdate
+         * @description Partial update: omitted fields are unchanged; ``null`` clears an optional field.
+         *     ``stops``, when present, replaces all stops.
+         */
+        LoadUpdate: {
+            broker?: components["schemas"]["BrokerIn"] | null;
+            /** Broker Contact Email */
+            broker_contact_email?: string | null;
+            /** Broker Contact Name */
+            broker_contact_name?: string | null;
+            /** Broker Contact Phone */
+            broker_contact_phone?: string | null;
+            /** Commodity */
+            commodity?: string | null;
+            /** Driver Id */
+            driver_id?: number | null;
+            /** Equipment Type */
+            equipment_type?: ("dry_van" | "reefer" | "flatbed" | "step_deck" | "power_only" | "box_truck" | "hotshot" | "other") | null;
+            /** Load Number */
+            load_number?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /** Rate */
+            rate?: number | string | null;
+            /** Stops */
+            stops?: components["schemas"]["StopIn"][] | null;
+            /** Truck Id */
+            truck_id?: number | null;
+            /** Weight Lbs */
+            weight_lbs?: number | null;
         };
         /** LoginRequest */
         LoginRequest: {
@@ -623,6 +871,84 @@ export interface components {
             status: "active" | "pending";
             /** @description Present when the account is active and logged in. */
             user?: components["schemas"]["MeResponse"] | null;
+        };
+        /** StatusChange */
+        StatusChange: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "booked" | "dispatched" | "in_transit" | "delivered" | "invoiced" | "paid" | "cancelled";
+        };
+        /** StopBrief */
+        StopBrief: {
+            /** City */
+            city: string;
+            /** State */
+            state: string;
+            /** Timezone */
+            timezone: string | null;
+            /** Window Start */
+            window_start: string | null;
+        };
+        /** StopIn */
+        StopIn: {
+            /** Address */
+            address: string;
+            /** City */
+            city: string;
+            /** Facility Name */
+            facility_name?: string | null;
+            /** Reference */
+            reference?: string | null;
+            /** State */
+            state: string;
+            /**
+             * Stop Type
+             * @enum {string}
+             */
+            stop_type: "pickup" | "delivery";
+            /**
+             * Timezone
+             * @description IANA zone of the facility. Required when a window is set.
+             */
+            timezone?: string | null;
+            /** Window End */
+            window_end?: string | null;
+            /** Window Start */
+            window_start?: string | null;
+            /** Zip */
+            zip?: string | null;
+        };
+        /** StopOut */
+        StopOut: {
+            /** Address */
+            address: string;
+            /** City */
+            city: string;
+            /** Facility Name */
+            facility_name: string | null;
+            /** Id */
+            id: number;
+            /** Reference */
+            reference: string | null;
+            /** State */
+            state: string;
+            /** Stop Order */
+            stop_order: number;
+            /**
+             * Stop Type
+             * @enum {string}
+             */
+            stop_type: "pickup" | "delivery";
+            /** Timezone */
+            timezone: string | null;
+            /** Window End */
+            window_end: string | null;
+            /** Window Start */
+            window_start: string | null;
+            /** Zip */
+            zip: string | null;
         };
         /** TruckCreate */
         TruckCreate: {
@@ -1109,6 +1435,218 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DriverResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_loads_api_loads_get: {
+        parameters: {
+            query?: {
+                /** @description Repeat to match several. */
+                status?: ("booked" | "dispatched" | "in_transit" | "delivered" | "invoiced" | "paid" | "cancelled")[] | null;
+                driver_id?: number | null;
+                truck_id?: number | null;
+                load_number?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoadPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_load_api_loads_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoadCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoadResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_load_api_loads__load_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                load_id: number;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoadResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_load_api_loads__load_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                load_id: number;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_load_api_loads__load_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                load_id: number;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoadUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoadResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_status_api_loads__load_id__status_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                load_id: number;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatusChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoadResponse"];
                 };
             };
             /** @description Validation Error */

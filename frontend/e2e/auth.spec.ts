@@ -15,9 +15,10 @@ test("a dispatcher registers, logs out, and logs back in to the page they asked 
   await page.getByLabel("USDOT number").fill(uniqueUsdot());
   await page.getByRole("button", { name: "Create account" }).click();
 
-  await expect(page).toHaveURL(/\/drivers$/);
-  await expect(page.getByRole("heading", { name: "Drivers" })).toBeVisible();
+  await expect(page).toHaveURL(/\/loads$/);
+  await expect(page.getByRole("heading", { name: "Loads" })).toBeVisible();
   // "Both" accounts get their own driver record.
+  await page.getByRole("link", { name: "Drivers" }).click();
   await expect(page.getByRole("cell", { name: "Olive Owner", exact: true })).toBeVisible();
 
   await page.getByRole("banner").getByRole("button", { name: "Olive Owner" }).click();

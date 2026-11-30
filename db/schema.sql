@@ -1,7 +1,7 @@
 \restrict dbmate
 
 -- Dumped from database version 17.12 (Debian 17.12-1.pgdg12+1)
--- Dumped by pg_dump version 17.12 (Debian 17.12-1.pgdg12+1)
+-- Dumped by pg_dump version 17.12 (Ubuntu 17.12-1.pgdg26.04+1)
 
 SET statement_timeout = 0;
 SET lock_timeout = 0;
@@ -299,6 +299,7 @@ CREATE TABLE public.loads (
     created_by bigint NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT loads_equipment_type_check CHECK ((equipment_type = ANY (ARRAY['dry_van'::text, 'reefer'::text, 'flatbed'::text, 'step_deck'::text, 'power_only'::text, 'box_truck'::text, 'hotshot'::text, 'other'::text]))),
     CONSTRAINT loads_load_number_check CHECK ((btrim(load_number) <> ''::text)),
     CONSTRAINT loads_rate_check CHECK ((rate >= (0)::numeric)),
     CONSTRAINT loads_status_check CHECK ((status = ANY (ARRAY['booked'::text, 'dispatched'::text, 'in_transit'::text, 'delivered'::text, 'invoiced'::text, 'paid'::text, 'cancelled'::text]))),
@@ -1176,4 +1177,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261129065405'),
     ('20261129065406'),
     ('20261129115305'),
-    ('20261129180000');
+    ('20261129180000'),
+    ('20261130090000');

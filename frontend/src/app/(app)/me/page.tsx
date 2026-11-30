@@ -54,7 +54,7 @@ export default function MyProfilePage() {
         <CardContent>{body}</CardContent>
       </Card>
       <p className="mt-4 text-sm text-muted-foreground">
-        Your assigned loads will appear here. To change these details, contact your dispatcher.
+        To change these details, contact your dispatcher.
       </p>
     </div>
   );

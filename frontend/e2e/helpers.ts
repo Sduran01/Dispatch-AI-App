@@ -70,7 +70,7 @@ export async function approvedDriver(
   expect(approved.ok()).toBeTruthy();
 
   await logIn(page, email);
-  await expect(page).toHaveURL(/\/me$/);
+  await expect(page).toHaveURL(/\/loads$/);
   return { page, account: { email, fullName }, driverId: (await approved.json()).driver_id };
 }
 

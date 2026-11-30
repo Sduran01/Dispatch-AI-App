@@ -47,7 +47,7 @@ export function LoginForm() {
       const me = await api.auth.login(values);
       queryClient.setQueryData(queries.me().queryKey, me);
       const next = safeNext(searchParams.get("next"));
-      router.replace(next === "/" ? homePath(me) : next);
+      router.replace(next === "/" ? homePath() : next);
     } catch (error) {
       setFormError(
         (isApiError(error) && MESSAGES[error.code]) ||

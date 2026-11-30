@@ -1,7 +1,9 @@
 from datetime import datetime
-from typing import Annotated, Literal, Self
+from typing import Annotated, Self
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, StringConstraints, model_validator
+
+from app.schemas.common import EquipmentType
 
 UnitNumber = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
 
@@ -16,9 +18,6 @@ Vin = Annotated[
     str, BeforeValidator(_normalize_vin), StringConstraints(pattern=r"^[A-HJ-NPR-Z0-9]{17}$")
 ]
 Plate = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20)]
-EquipmentType = Literal[
-    "dry_van", "reefer", "flatbed", "step_deck", "power_only", "box_truck", "hotshot", "other"
-]
 
 
 class TruckCreate(BaseModel):

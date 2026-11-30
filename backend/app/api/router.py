@@ -2,13 +2,14 @@
 
 from fastapi import APIRouter
 
-from app.api.routes import auth, drivers, health, organization, trucks
+from app.api.routes import auth, drivers, health, loads, organization, trucks
 
 api_router = APIRouter(prefix="/api")
 api_router.include_router(auth.router, prefix="/auth")
 api_router.include_router(organization.router, prefix="/organization")
 api_router.include_router(trucks.router, prefix="/trucks")
 api_router.include_router(drivers.router, prefix="/drivers")
+api_router.include_router(loads.router, prefix="/loads")
 
 root_router = APIRouter()
 root_router.include_router(health.router)

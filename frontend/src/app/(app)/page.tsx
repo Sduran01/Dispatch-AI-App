@@ -11,7 +11,7 @@ export default function HomePage() {
   const router = useRouter();
 
   useEffect(() => {
-    router.replace(homePath(user));
+    router.replace(homePath());
   }, [router, user]);
 
   return <FullPageSpinner />;

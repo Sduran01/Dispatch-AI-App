@@ -132,3 +132,13 @@ async def has_active_loads(conn: AsyncConnection, organization_id: int, driver_i
         (organization_id, driver_id, ACTIVE_LOAD_STATUSES),
     )
     return await cur.fetchone() is not None
+
+
+async def lock_if_assignable(conn: AsyncConnection, organization_id: int, driver_id: int) -> bool:
+    """Lock an active driver in the organization against concurrent deactivation (FOR SHARE
+    conflicts with the FOR UPDATE taken by deactivate). False if not assignable."""
+    cur = await conn.execute(
+        "SELECT 1 FROM drivers WHERE id = %s AND organization_id = %s AND is_active FOR SHARE",
+        (driver_id, organization_id),
+    )
+    return await cur.fetchone() is not None

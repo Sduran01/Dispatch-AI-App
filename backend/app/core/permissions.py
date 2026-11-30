@@ -14,6 +14,13 @@ class Permission(StrEnum):
     MEMBERS_MANAGE = "members.manage"
     TRUCKS_MANAGE = "trucks.manage"
     DRIVERS_MANAGE = "drivers.manage"
+    # Without loads.view_all, a user sees only loads assigned to their own driver
+    # record, and never the rate (driver data scope).
+    LOADS_VIEW_ALL = "loads.view_all"
+    LOADS_CREATE = "loads.create"
+    LOADS_UPDATE = "loads.update"
+    LOADS_ASSIGN = "loads.assign"
+    LOADS_DELETE = "loads.delete"
 
 
 ROLE_PERMISSIONS: dict[str, frozenset[Permission]] = {

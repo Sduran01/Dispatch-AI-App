@@ -26,6 +26,11 @@ def test_register_dispatcher_creates_organization_and_logs_in(client: TestClient
     assert body["user"]["organization"]["name"] == "Dana Freight"
     assert set(body["user"]["permissions"]) == {
         "drivers.manage",
+        "loads.assign",
+        "loads.create",
+        "loads.delete",
+        "loads.update",
+        "loads.view_all",
         "members.manage",
         "organization.manage",
         "trucks.manage",

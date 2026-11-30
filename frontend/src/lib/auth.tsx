@@ -71,7 +71,7 @@ export function RequirePermission({
   return allowed ? children : null;
 }
 
-/** The page each user lands on after login. */
-export function homePath(user: Me): string {
-  return user.permissions.includes("drivers.manage") ? "/drivers" : "/me";
+/** The page each user lands on after login: their loads (all, or their own). */
+export function homePath(): string {
+  return "/loads";
 }

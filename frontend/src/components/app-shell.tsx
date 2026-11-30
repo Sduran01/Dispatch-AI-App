@@ -23,9 +23,16 @@ import { useCan, useCurrentUser } from "@/lib/auth";
 import { queries } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
-type NavItem = { href: string; label: string; show: (can: (p: Permission) => boolean) => boolean };
+type Can = (p: Permission) => boolean;
+type NavItem = { href: string; label: string | ((can: Can) => string); show: (can: Can) => boolean };
 
 const NAV: NavItem[] = [
+  // Everyone has loads: all of the organization's, or a driver's own.
+  {
+    href: "/loads",
+    label: (can) => (can("loads.view_all") ? "Loads" : "My loads"),
+    show: () => true,
+  },
   { href: "/drivers", label: "Drivers", show: (can) => can("drivers.manage") },
   { href: "/trucks", label: "Trucks", show: (can) => can("trucks.manage") },
   { href: "/join-requests", label: "Join requests", show: (can) => can("members.manage") },
@@ -114,7 +121,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     active && "bg-muted text-foreground",
                   )}
                 >
-                  {item.label}
+                  {typeof item.label === "string" ? item.label : item.label(can)}
                   {item.href === "/join-requests" && <PendingCount />}
                 </Link>
               );

@@ -143,6 +143,7 @@ export function SelectField<T extends FieldValues, TOutput = T>({
   options,
   noneLabel,
   disabled,
+  onValueChange,
 }: {
   control: Control<T, unknown, TOutput>;
   name: Path<T>;
@@ -150,6 +151,8 @@ export function SelectField<T extends FieldValues, TOutput = T>({
   options: { value: string; label: string }[];
   noneLabel?: string;
   disabled?: boolean;
+  /** Called after the form value changes. */
+  onValueChange?: (value: string) => void;
 }) {
   const id = useId();
   return (
@@ -159,7 +162,14 @@ export function SelectField<T extends FieldValues, TOutput = T>({
       render={({ field, fieldState }) => (
         <Field data-invalid={fieldState.error ? true : undefined}>
           <FieldLabel htmlFor={id}>{label}</FieldLabel>
-          <Select value={field.value} onValueChange={field.onChange} disabled={disabled}>
+          <Select
+            value={field.value}
+            onValueChange={(value) => {
+              field.onChange(value);
+              onValueChange?.(value);
+            }}
+            disabled={disabled}
+          >
             <SelectTrigger id={id} className="w-full" onBlur={field.onBlur}>
               <SelectValue />
             </SelectTrigger>

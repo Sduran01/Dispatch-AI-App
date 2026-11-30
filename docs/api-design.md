@@ -23,11 +23,11 @@ Validation errors (`422`) also include `details`, a list of `{loc, msg, type}`.
 
 | Status | Meaning | Example codes |
 |---|---|---|
-| 400 | Request is well-formed but not acceptable | `invalid_join_code`, `driver_not_linkable`, `truck_not_assignable`, `driver_inactive` |
+| 400 | Request is well-formed but not acceptable | `invalid_join_code`, `driver_not_linkable`, `truck_not_assignable`, `driver_not_assignable`, `driver_inactive`, `assignment_required` |
 | 401 | Not authenticated, or session invalid | `not_authenticated`, `invalid_credentials`, `session_expired`, `session_revoked` |
 | 403 | Authenticated but not allowed | `forbidden`, `account_pending`, `account_inactive`, `csrf_origin_rejected` |
 | 404 | Not found, or outside the caller's organization | `not_found` |
-| 409 | Conflicts with existing data | `email_taken`, `usdot_taken`, `unit_number_taken`, `truck_has_active_loads`, `driver_has_active_loads` |
+| 409 | Conflicts with existing data | `email_taken`, `usdot_taken`, `unit_number_taken`, `truck_has_active_loads`, `driver_has_active_loads`, `invalid_status_transition`, `load_not_deletable`, `broker_identifier_conflict` |
 | 422 | Request validation failed | `validation_error` |
 
 ## 2. Authentication
@@ -57,8 +57,13 @@ Permissions are defined in code (`backend/app/core/permissions.py`), and routes 
 | `members.manage` | ✓ | | List, approve, and reject driver join requests |
 | `trucks.manage` | ✓ | | List, create, update, deactivate, and reactivate trucks |
 | `drivers.manage` | ✓ | | List, create, update, deactivate, and reactivate driver records |
+| `loads.view_all` | ✓ | | See every load in the organization, including rates. Without it, a user sees only loads assigned to their own driver record, and responses omit `rate` |
+| `loads.create` | ✓ | | Create loads |
+| `loads.update` | ✓ | | Edit loads and change their status |
+| `loads.assign` | ✓ | | Set or change a load's driver and truck |
+| `loads.delete` | ✓ | | Hard-delete loads entered by mistake |
 
-Some endpoints are limited by data scope instead of a permission. For example, `GET /api/drivers/me` returns the caller's own driver record to any authenticated user who has one.
+Some endpoints are limited by data scope instead of a permission. For example, `GET /api/drivers/me` returns the caller's own driver record to any authenticated user who has one, and `GET /api/loads` returns a driver's own loads.
 
 Later features add their own permissions here, such as `loads.create` and `documents.upload`.
 
@@ -116,6 +121,32 @@ Drivers are deactivated, never deleted. A driver record is linked to a user acco
 | POST | `/{driver_id}/reactivate` | `drivers.manage` | Reactivates the driver and a driver-only linked account. The person signs in again. Idempotent. |
 
 Driver responses include `user_id` (the linked account, or `null`) and `current_truck` (`{id, unit_number}` or `null`). The join-request approval screen can offer records that are active and have `user_id = null`.
+
+### 4.5 Loads (`/api/loads`)
+
+| Method | Path | Permission | Description |
+|---|---|---|---|
+| GET | `` | Authenticated (scoped) | `{items, total}`, ordered by first pickup, newest first. Filters: `status` (repeatable), `driver_id`, `truck_id`, `load_number` (exact; used for duplicate warnings), `limit` (≤ 200, default 50), `offset`. Rows include the first pickup and last delivery. |
+| POST | `` | `loads.create` (+ `loads.assign` to set a driver or truck) | Creates a `booked` load and its stops in one transaction (`201`). Optional `broker {name, mc_number?, dot_number?}` is matched by MC or DOT, or created; MC and DOT of two different brokers return `409 broker_identifier_conflict`. |
+| GET | `/{load_id}` | Authenticated (scoped) | The load with its stops. A driver gets `404` for loads that are not theirs. |
+| PATCH | `/{load_id}` | `loads.update` (+ `loads.assign` to change the driver or truck) | Partial update. `stops`, when present, replaces all stops. `broker: null` removes the broker. A newly assigned driver or truck must be active (`400 driver_not_assignable` / `truck_not_assignable`); a dispatched, in-transit, or delivered load cannot lose its driver or truck (`400 assignment_required`). |
+| POST | `/{load_id}/status` | `loads.update` | `{status}`. One step forward or back, cancel, or restore (see below). Disallowed moves return `409 invalid_status_transition`; moving to `dispatched` or later without a driver and truck returns `400 assignment_required`. Moving into an active status re-checks that the assigned driver and truck are active. |
+| DELETE | `/{load_id}` | `loads.delete` | Hard delete for mistaken entries (`204`). Invoiced and paid loads return `409 load_not_deletable`. |
+
+Status transitions:
+
+| From | To |
+|---|---|
+| `booked` | `dispatched`, `cancelled` |
+| `dispatched` | `in_transit`, `booked`, `cancelled` |
+| `in_transit` | `delivered`, `dispatched`, `cancelled` |
+| `delivered` | `invoiced`, `in_transit` |
+| `invoiced` | `paid`, `delivered` |
+| `paid` | `invoiced` |
+| `cancelled` | `booked` |
+
+- **Stops:** at least one pickup and one delivery, in any order (at most 20). `state` is a two-letter code. `window_start` and `window_end` are ISO 8601 timestamps with an offset; a stop with a window needs `timezone` (an IANA zone such as `America/Chicago`), which the frontend uses to enter and show facility-local times.
+- **Rate** is a decimal string (`"2450.50"`), so cents are never rounded.
 
 ## 5. Deferred
 

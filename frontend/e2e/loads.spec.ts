@@ -1,0 +1,146 @@
+import { expect, test, type Page } from "@playwright/test";
+
+import { approvedDriver, confirmDialog, registerDispatcher } from "./helpers";
+
+const STOPS = [
+  {
+    stop_type: "pickup",
+    address: "100 Main St",
+    city: "Fresno",
+    state: "CA",
+    timezone: "America/Los_Angeles",
+    window_start: "2026-12-01T16:00:00Z",
+  },
+  { stop_type: "delivery", address: "5 Dock Rd", city: "Dallas", state: "TX" },
+];
+
+async function createLoadViaApi(page: Page, fields: Record<string, unknown> = {}): Promise<number> {
+  const response = await page.request.post("/api/loads", {
+    data: { load_number: "API-1", stops: STOPS, ...fields },
+  });
+  expect(response.status()).toBe(201);
+  return (await response.json()).id;
+}
+
+async function driverWithTruck(page: Page, name: string, unit: string) {
+  const truck = await (await page.request.post("/api/trucks", { data: { unit_number: unit } })).json();
+  const driver = await (
+    await page.request.post("/api/drivers", { data: { full_name: name, current_truck_id: truck.id } })
+  ).json();
+  return { driverId: driver.id as number, truckId: truck.id as number };
+}
+
+test("a dispatcher enters a load in facility local time, assigns it, and moves it along", async ({ page }) => {
+  await registerDispatcher(page);
+  const { driverId, truckId } = await driverWithTruck(page, "Alex Driver", "7");
+  await createLoadViaApi(page, { load_number: "EARLIER", driver_id: driverId, truck_id: truckId });
+
+  await page.goto("/loads");
+  await page.getByRole("link", { name: "New load" }).click();
+  await page.getByLabel("Load number").fill("LD-1001");
+  await page.getByLabel("Rate (USD, optional)").fill("2450.50");
+  await page.getByLabel("Broker name").fill("TQL");
+  await page.getByLabel("MC number").fill("411443");
+
+  const pickup = page.getByRole("group", { name: "Stop 1" });
+  await pickup.getByLabel("Address").fill("100 Main St");
+  await pickup.getByLabel("City").fill("Fresno");
+  await pickup.getByLabel("State").fill("ca");
+  await expect(pickup.getByLabel("Time zone")).toContainText("America/Los_Angeles"); // From the state.
+  await pickup.getByLabel("Appointment / window start").fill("2026-12-01T08:00");
+
+  const delivery = page.getByRole("group", { name: "Stop 2" });
+  await delivery.getByLabel("Address").fill("5 Dock Rd");
+  await delivery.getByLabel("City").fill("Dallas");
+  await delivery.getByLabel("State").fill("TX");
+  await delivery.getByLabel("Appointment / window start").fill("2026-12-03T14:30");
+
+  await page.getByLabel("Driver").click();
+  await page.getByRole("option", { name: "Alex Driver" }).click();
+  await expect(page.getByLabel("Truck")).toContainText("Unit 7"); // The driver's current truck.
+  await expect(page.getByText("Alex Driver already has 1 active load: EARLIER.")).toBeVisible();
+
+  await page.getByRole("button", { name: "Create load" }).click();
+  await expect(page).toHaveURL(/\/loads\/\d+$/);
+  await expect(page.getByRole("heading", { name: "Load LD-1001" })).toBeVisible();
+  const stops = page.getByTestId("stop");
+  await expect(stops.nth(0)).toContainText("Dec 1, 08:00 PST");
+  await expect(stops.nth(1)).toContainText("Dec 3, 14:30 CST");
+  await expect(page.getByText("$2,450.50")).toBeVisible();
+
+  // Stored as UTC: 08:00 in Los Angeles is 16:00Z.
+  const id = page.url().split("/").pop();
+  const stored = await (await page.request.get(`/api/loads/${id}`)).json();
+  expect(stored.stops[0].window_start).toBe("2026-12-01T16:00:00Z");
+  expect(stored.stops[1].timezone).toBe("America/Chicago");
+
+  await page.getByRole("button", { name: "Mark dispatched" }).click();
+  await expect(page.getByText("Load LD-1001 is now dispatched.")).toBeVisible();
+  await page.getByRole("button", { name: "Mark in transit" }).click();
+  await expect(page.getByText("Load LD-1001 is now in transit.")).toBeVisible();
+
+  await page.goto("/loads");
+  const row = page.getByRole("row", { name: /LD-1001/ });
+  await expect(row).toContainText("In transit");
+  await expect(row).toContainText("Fresno, CA");
+  await expect(row).toContainText("$2,450.50");
+});
+
+test("dispatching an unassigned load explains what is missing", async ({ page }) => {
+  await registerDispatcher(page);
+  const id = await createLoadViaApi(page);
+  await page.goto(`/loads/${id}`);
+  await page.getByRole("button", { name: "Mark dispatched" }).click();
+  await expect(page.getByText("Assign a driver and a truck before moving the load to dispatched.")).toBeVisible();
+});
+
+test("the form warns about a likely duplicate load number", async ({ page }) => {
+  await registerDispatcher(page);
+  await createLoadViaApi(page, { load_number: "DUP-1", broker: { name: "TQL", mc_number: "411443" } });
+
+  await page.goto("/loads/new");
+  await page.getByLabel("Broker name").fill("TQL");
+  await page.getByLabel("MC number").fill("411443");
+  await page.getByLabel("Load number").fill("DUP-1");
+  await page.getByLabel("Rate (USD, optional)").click(); // Leave the load number field.
+  await expect(page.getByText("Possible duplicate load")).toBeVisible();
+  await expect(page.getByText("You already have load DUP-1 from TQL.")).toBeVisible();
+});
+
+test("a driver sees their loads without the rate and cannot change them", async ({ page, browser }) => {
+  await registerDispatcher(page);
+  const driver = await approvedDriver(browser, page, "Dee Driver");
+  const truck = await (await page.request.post("/api/trucks", { data: { unit_number: "9" } })).json();
+  const id = await createLoadViaApi(page, {
+    load_number: "MINE-1",
+    rate: "3100",
+    driver_id: driver.driverId,
+    truck_id: truck.id,
+  });
+  await createLoadViaApi(page, { load_number: "NOT-MINE" });
+
+  await driver.page.goto("/loads");
+  await expect(driver.page.getByRole("heading", { name: "My loads" })).toBeVisible();
+  await expect(driver.page.getByRole("row", { name: /MINE-1/ })).toBeVisible();
+  await expect(driver.page.getByRole("row", { name: /NOT-MINE/ })).toHaveCount(0);
+  await expect(driver.page.getByRole("columnheader", { name: "Rate" })).toHaveCount(0);
+  await expect(driver.page.getByRole("link", { name: "New load" })).toHaveCount(0);
+
+  await driver.page.getByRole("link", { name: "MINE-1" }).click();
+  await expect(driver.page).toHaveURL(new RegExp(`/loads/${id}$`));
+  await expect(driver.page.getByTestId("stop").first()).toContainText("Fresno");
+  await expect(driver.page.getByText("$3,100.00")).toHaveCount(0);
+  await expect(driver.page.getByRole("button", { name: /Mark|Edit|More/ })).toHaveCount(0);
+});
+
+test("a booked load entered by mistake can be deleted", async ({ page }) => {
+  await registerDispatcher(page);
+  const id = await createLoadViaApi(page, { load_number: "OOPS-1" });
+  await page.goto(`/loads/${id}`);
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Delete load" }).click();
+  await confirmDialog(page).getByRole("button", { name: "Delete" }).click();
+  await expect(page).toHaveURL(/\/loads$/);
+  await expect(page.getByText("Load OOPS-1 deleted.")).toBeVisible();
+  await expect(page.getByRole("row", { name: /OOPS-1/ })).toHaveCount(0);
+});

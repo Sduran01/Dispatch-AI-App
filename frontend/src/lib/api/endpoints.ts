@@ -6,6 +6,12 @@ import type {
   DriverCreate,
   DriverUpdate,
   JoinRequest,
+  Load,
+  LoadCreate,
+  LoadFilters,
+  LoadPage,
+  LoadStatus,
+  LoadUpdate,
   LoginRequest,
   Me,
   RegisterRequest,
@@ -55,4 +61,25 @@ export const drivers = {
     request<Driver>(`/api/drivers/${id}`, { method: "PATCH", body }),
   deactivate: (id: number) => request<Driver>(`/api/drivers/${id}/deactivate`, { method: "POST" }),
   reactivate: (id: number) => request<Driver>(`/api/drivers/${id}/reactivate`, { method: "POST" }),
+};
+
+export const loads = {
+  list: (filters: LoadFilters, page: { limit: number; offset: number }) =>
+    request<LoadPage>("/api/loads", {
+      query: {
+        status: filters.status,
+        driver_id: filters.driver_id?.toString(),
+        truck_id: filters.truck_id?.toString(),
+        load_number: filters.load_number,
+        limit: String(page.limit),
+        offset: String(page.offset),
+      },
+    }),
+  get: (id: number) => request<Load>(`/api/loads/${id}`),
+  create: (body: LoadCreate) => request<Load>("/api/loads", { method: "POST", body }),
+  update: (id: number, body: LoadUpdate) =>
+    request<Load>(`/api/loads/${id}`, { method: "PATCH", body }),
+  setStatus: (id: number, status: LoadStatus) =>
+    request<Load>(`/api/loads/${id}/status`, { method: "POST", body: { status } }),
+  remove: (id: number) => request<void>(`/api/loads/${id}`, { method: "DELETE" }),
 };

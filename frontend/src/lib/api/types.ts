@@ -23,10 +23,33 @@ export type DriverUpdate = Schemas["DriverUpdate"];
 
 export type ActiveStatus = "active" | "inactive" | "all";
 
+export type Load = Schemas["LoadResponse"];
+export type LoadSummary = Schemas["LoadSummary"];
+export type LoadPage = Schemas["LoadPage"];
+export type LoadCreate = Schemas["LoadCreate"];
+export type LoadUpdate = Schemas["LoadUpdate"];
+export type LoadStatus = Load["status"];
+export type StopIn = Schemas["StopIn"];
+export type Stop = Schemas["StopOut"];
+export type StopBrief = Schemas["StopBrief"];
+export type BrokerIn = Schemas["BrokerIn"];
+
+export type LoadFilters = {
+  status?: LoadStatus[];
+  driver_id?: number;
+  truck_id?: number;
+  load_number?: string;
+};
+
 // Permission names checked by the UI. The backend enforces them; the UI only
 // uses them to decide what to show (see docs/api-design.md §3).
 export type Permission =
   | "organization.manage"
   | "members.manage"
   | "trucks.manage"
-  | "drivers.manage";
+  | "drivers.manage"
+  | "loads.view_all"
+  | "loads.create"
+  | "loads.update"
+  | "loads.assign"
+  | "loads.delete";

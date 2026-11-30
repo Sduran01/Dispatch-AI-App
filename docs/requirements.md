@@ -92,7 +92,7 @@ Access is role-based. Users are assigned roles, roles grant permissions, and eve
   - **Dispatcher:** Operational data within their organization, excluding other users' private agent conversations.
   - **Driver:** Only data associated with them, including loads assigned to them, their own driver record, documents linked to those records, and documents they uploaded within their organization.
 
-- **Loads:** Only users with dispatcher permissions can create loads.
+- **Loads:** Only users with dispatcher permissions can create loads. Drivers see the loads assigned to them, read-only and without the rate.
 
 - **Brokers:** No dedicated management interface in the MVP. Brokers are created or matched by MC or DOT number during rate confirmation processing, and every broker record must have at least one of them and are accessible through authorized loads that reference them. Broker records are shared across organizations.
 
@@ -168,7 +168,17 @@ Soft deletion or archiving of a parent does not physically delete its dependent 
 
 - **Brokers:** Shared across organizations and not deleted through normal application operations.
 
-## 10. Document Linking Rules
+## 10. Load Rules
+
+- **Status flow:** `booked` → `dispatched` → `in_transit` → `delivered` → `invoiced` → `paid`. A load moves one step forward, or one step back to correct a mistake. Loads can be cancelled while `booked`, `dispatched`, or `in_transit`, and a cancelled load can be restored to `booked`. Invoiced and paid loads cannot be cancelled.
+- **Assignment:** `dispatched`, `in_transit`, and `delivered` loads must have a driver and a truck. Newly assigned drivers and trucks must be active. A driver or truck may be on several active loads (back-to-back bookings); the application warns instead of blocking.
+- **Stops:** every load has at least one pickup and one delivery, in any order.
+- **Editing:** loads can be edited at any status.
+- **Load numbers:** not unique, because brokers number loads independently. The application warns when the same load number already exists, more strongly when the broker also matches, but never blocks saving.
+- **Appointment times** are entered and shown in the facility's local time zone, which defaults from the stop's state and can be changed. A stop with an appointment window must have a time zone.
+- **Brokers:** an optional broker is matched by MC or DOT number, or created if neither matches. Matching never edits the shared broker record.
+
+## 11. Document Linking Rules
 
 - Each `document_links` record must associate a document with exactly one load, driver, or truck.
 - A document with no associations is an organization-level document (e.g., a W-9).

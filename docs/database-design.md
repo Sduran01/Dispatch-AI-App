@@ -101,6 +101,7 @@ Users, drivers, and trucks are deactivated, not deleted, so RESTRICT preserves h
 - `roles.name`: `dispatcher`, `driver` (seeded by migration).
 - `users.status`: `pending`, `active` (default `active`).
 - `trucks.equipment_type` (nullable): `dry_van`, `reefer`, `flatbed`, `step_deck`, `power_only`, `box_truck`, `hotshot`, `other` (migration `20261129180000`, `trucks_equipment_type_check`). It was free text before; a fixed list lets search and the agent filter by equipment.
+- `loads.equipment_type` (nullable): the same values as `trucks.equipment_type` (migration `20261130090000`, `loads_equipment_type_check`).
 - `organizations.join_code`: 8 characters from `A–Z` and `2–9` without the look-alikes `O`, `0`, `I`, `1` (`CHECK (join_code ~ '^[A-HJ-NP-Z2-9]{8}$')`).
 
 ### 6.5 Additions and Changes to the ER Diagram
@@ -133,6 +134,9 @@ Users, drivers, and trucks are deactivated, not deleted, so RESTRICT preserves h
   - Deactivating a driver clears their `current_truck_id`.
   - Deactivating a driver deactivates the linked user (`users.is_active`) and revokes their refresh tokens when the user holds only the driver role. Reactivating restores it.
   - Deactivation locks the row `FOR UPDATE`, which conflicts with the `FOR KEY SHARE` lock that foreign-key inserts take and with the `FOR SHARE` lock used when assigning a truck. Concurrent assignments therefore wait for the deactivation. Load assignment (next slice) must also check `is_active` under a `FOR SHARE` lock.
+- Load rules enforced in `services/loads.py`: the status transitions (`TRANSITIONS`), a driver and truck for `dispatched`, `in_transit`, and `delivered`, and no hard deletion of `invoiced` or `paid` loads. Status changes, edits, and deletes lock the load row `FOR UPDATE`; assigning a driver or truck locks it `FOR SHARE` and requires it to be active.
+- Updating a load's stops replaces them all (delete, then insert in list order) in the load's transaction, so stop ids change. Nothing references stop ids.
+- Brokers are matched by `mc_number` or `dot_number` and created only when neither matches; existing broker rows are never updated through loads. A concurrent insert of the same broker is resolved by matching again after the unique violation.
 - VINs are format-checked by the API (17 characters, no `I`/`O`/`Q`, uppercase) but not unique.
 - Driver availability is derived from active loads and stop windows. There is no availability table in the MVP.
 - Broker rows are global. Org-facing flows only insert or match brokers and never edit shared broker data; per-load broker contacts are stored on `loads`.

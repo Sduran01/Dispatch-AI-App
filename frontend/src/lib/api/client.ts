@@ -57,7 +57,7 @@ function refreshSession(): Promise<boolean> {
 type RequestOptions = {
   method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   body?: unknown;
-  query?: Record<string, string | undefined>;
+  query?: Record<string, string | string[] | undefined>;
 };
 
 async function toApiError(response: Response): Promise<ApiError> {
@@ -71,9 +71,12 @@ async function toApiError(response: Response): Promise<ApiError> {
 
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = "GET", body, query } = options;
-  const params = new URLSearchParams(
-    Object.entries(query ?? {}).filter((entry): entry is [string, string] => entry[1] !== undefined),
-  );
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query ?? {})) {
+    for (const item of Array.isArray(value) ? value : value === undefined ? [] : [value]) {
+      params.append(key, item);
+    }
+  }
   const url = params.size ? `${path}?${params}` : path;
   const init: RequestInit = {
     method,

@@ -61,7 +61,7 @@ export default function RegisterPage() {
       const result = await api.auth.register(values);
       if (result.user) {
         queryClient.setQueryData(queries.me().queryKey, result.user);
-        router.replace(homePath(result.user));
+        router.replace(homePath());
       }
     } catch (error) {
       setFormError(

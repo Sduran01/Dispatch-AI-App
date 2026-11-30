@@ -9,15 +9,15 @@
 - Local document storage: RustFS (S3-compatible) in Docker Compose. It replaced MinIO, whose Docker images are no longer published. Amazon S3 is used when deployed.
 - Auth and registration: dispatcher/driver/both registration, join codes, dispatcher approval, and JWT with rotating refresh tokens in httpOnly cookies. See `docs/api-design.md`.
 - Trucks and drivers: list, create, update, deactivate, and reactivate, scoped to the organization. Deactivation is blocked by active loads and disables a driver-only login. Drivers can read their own record.
+- Loads and stops: create, edit, assign, status flow, and delete, with facility-local appointment times, broker matching by MC/DOT, duplicate and double-booking warnings, and drivers' read-only view of their own loads (no rate).
 - Frontend foundation: Next.js app for login, registration, joining with a code or invite link, join requests, the organization's join code, trucks, drivers, and the driver's profile. Playwright end-to-end tests run against the real backend.
 
 **Next slices, in order** (each slice now ships its backend and its screens together)
 
-1. Loads and stops: created in one transaction, with status rules, assignment rules, and the driver data scope.
-2. Documents: S3 upload through presigned URLs, document links, and soft delete.
-3. Rate confirmation extraction with human review.
-4. Hybrid search: full-text and pgvector.
-5. Read-only application agent (LangGraph).
+1. Documents: S3 upload through presigned URLs, document links, and soft delete.
+2. Rate confirmation extraction with human review.
+3. Hybrid search: full-text and pgvector.
+4. Read-only application agent (LangGraph).
 
 Each slice is planned and approved before implementation. API conventions and permissions are recorded in `docs/api-design.md`.
 
