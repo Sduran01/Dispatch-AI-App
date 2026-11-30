@@ -64,6 +64,8 @@ def scope_user(actor: CurrentUser) -> int | None:
 
 
 def can_delete(actor: CurrentUser, document: Row) -> bool:
+    """documents.manage, or the uploader. Also governs detaching: uploaders (drivers
+    included) may detach their own uploads from records they can see."""
     if Permission.DOCUMENTS_MANAGE in actor.permissions:
         return True
     return Permission.DOCUMENTS_UPLOAD in actor.permissions and document["uploaded_by"] == actor.id
@@ -303,10 +305,15 @@ async def add_link(
 async def remove_link(
     conn: AsyncConnection, actor: CurrentUser, document_id: int, link_id: int
 ) -> Row:
-    _require(actor, Permission.DOCUMENTS_MANAGE)
-    await _visible(conn, actor, document_id)
-    if not await documents.delete_link(conn, actor.organization_id, document_id, link_id):
+    """Detach (documents.manage, or the uploader). In the driver data scope only links
+    to the user's own loads and driver record can be removed: other links are not
+    visible to them (404)."""
+    document = await get_document(conn, actor, document_id)
+    if not can_delete(actor, document):
+        raise ForbiddenError("You can only detach documents you uploaded.")
+    if not any(link["id"] == link_id for link in document["links"]):
         raise NotFoundError("Link not found.")
+    await documents.delete_link(conn, actor.organization_id, document_id, link_id)
     return await get_document(conn, actor, document_id)
 
 

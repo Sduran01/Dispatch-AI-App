@@ -51,7 +51,10 @@ export type DocumentFilters = {
   truck_id?: number;
   doc_type?: DocType;
   unlinked?: boolean;
+  attached_to?: AttachedTo;
 };
+
+export type AttachedTo = "load" | "driver" | "truck" | "none";
 
 export type LoadFilters = {
   status?: LoadStatus[];

@@ -347,6 +347,23 @@ def test_driver_scope(make_client: Callable[[], TestClient], dispatcher: TestCli
         driver.post(f"/api/documents/{pod['id']}/links", json={"load_id": mine["id"]}).status_code
         == 403
     )
+
+    # Drivers detach their own uploads from their loads, like dispatchers; not others'.
+    my_link = driver.get(f"/api/documents/{pod['id']}").json()["links"][0]
+    detached = driver.delete(f"/api/documents/{pod['id']}/links/{my_link['id']}")
+    assert detached.status_code == 200
+    assert detached.json()["links"] == []
+    their_link = driver.get(f"/api/documents/{on_my_load['id']}").json()["links"][0]
+    response = driver.delete(f"/api/documents/{on_my_load['id']}/links/{their_link['id']}")
+    assert response.status_code == 403
+    # A link they can't see (the dispatcher's document on another load) is not found.
+    hidden_link = next(
+        link
+        for link in dispatcher.get(f"/api/documents/{on_my_load['id']}").json()["links"]
+        if link["load_id"] == other["id"]
+    )
+    response = driver.delete(f"/api/documents/{cdl['id']}/links/{hidden_link['id']}")
+    assert response.status_code == 404
     assert driver.delete(f"/api/documents/{pod['id']}").status_code == 204
 
     # The dispatcher sees everything, including the driver's uploads.
@@ -378,3 +395,23 @@ def test_other_organization_cannot_see_or_use_documents(
 def test_requires_authentication(client: TestClient) -> None:
     assert client.get("/api/documents").status_code == 401
     assert start(client).status_code == 401
+
+
+def test_attached_to_filter(dispatcher: TestClient) -> None:
+    load = create_load(dispatcher)
+    truck = dispatcher.post("/api/trucks", json={"unit_number": "7"}).json()
+    driver = dispatcher.post("/api/drivers", json={"full_name": "Alex Driver"}).json()
+    on_load = uploaded(dispatcher, doc_type="bol", links=[{"load_id": load["id"]}])
+    on_truck = uploaded(dispatcher, doc_type="registration", links=[{"truck_id": truck["id"]}])
+    on_driver = uploaded(dispatcher, doc_type="cdl", links=[{"driver_id": driver["id"]}])
+    loose = uploaded(dispatcher, doc_type="w9")
+
+    def ids(kind: str) -> set[int]:
+        page = dispatcher.get(f"/api/documents?attached_to={kind}").json()
+        return {d["id"] for d in page["items"]}
+
+    assert ids("load") == {on_load["id"]}
+    assert ids("truck") == {on_truck["id"]}
+    assert ids("driver") == {on_driver["id"]}
+    assert ids("none") == {loose["id"]}
+    assert dispatcher.get("/api/documents?attached_to=boat").status_code == 422

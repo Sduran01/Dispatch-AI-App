@@ -64,7 +64,7 @@ Permissions are defined in code (`backend/app/core/permissions.py`), and routes 
 | `loads.assign` | ✓ | | Set or change a load's driver and truck |
 | `loads.delete` | ✓ | | Hard-delete loads entered by mistake |
 | `documents.view_all` | ✓ | | See every document in the organization. Without it, a user sees documents they uploaded and documents linked to their own driver record or to loads assigned to it |
-| `documents.upload` | ✓ | ✓ | Upload documents. Drivers attach them only to loads assigned to them and to their own driver record, and can delete their own uploads |
+| `documents.upload` | ✓ | ✓ | Upload documents. Drivers attach them only to loads assigned to them and to their own driver record, and can detach and delete their own uploads |
 | `documents.manage` | ✓ | | Rename, change type, attach and detach, and delete any document |
 
 Some endpoints are limited by data scope instead of a permission. For example, `GET /api/drivers/me` returns the caller's own driver record to any authenticated user who has one, and `GET /api/loads` returns a driver's own loads.
@@ -164,12 +164,12 @@ Files go straight from the browser to storage (S3; RustFS locally) with presigne
 |---|---|---|---|
 | POST | `/uploads` | `documents.upload` | Step 1. |
 | POST | `` | `documents.upload` | Step 3. Each link is `{load_id}`, `{driver_id}`, or `{truck_id}`; targets the caller may not use return `400 link_not_allowed`. No links means organization-level. |
-| GET | `` | Authenticated (scoped) | `{items, total}`, newest first. Filters: `load_id`, `driver_id`, `truck_id`, `doc_type`, `unlinked=true`, `limit`, `offset`. |
+| GET | `` | Authenticated (scoped) | `{items, total}`, newest first. Filters: `load_id`, `driver_id`, `truck_id`, `doc_type`, `attached_to` (`load`, `driver`, `truck`, or `none`), `unlinked=true`, `limit`, `offset`. |
 | GET | `/{id}` | Authenticated (scoped) | The document with labeled links (`"Load 48213"`, `"Unit 7"`, a driver's name) and `can_delete`. Drivers only see links to their own loads and record. |
 | GET | `/{id}/file` | Authenticated (scoped) | `307` redirect to a 5-minute presigned URL that shows the file inline. Usable as an `href`, `<iframe>`, or `<img>` source. |
 | PATCH | `/{id}` | `documents.manage` | `title`, `doc_type`. |
 | POST | `/{id}/links` | `documents.manage` | Attach to a load, driver, or truck in the organization. Already attached: `409 link_exists`. |
-| DELETE | `/{id}/links/{link_id}` | `documents.manage` | Detach. |
+| DELETE | `/{id}/links/{link_id}` | `documents.manage`, or the uploader | Detach; the document stays. Uploaders without `documents.manage` (drivers) can detach only links to records they can see (`404` otherwise). |
 | DELETE | `/{id}` | `documents.manage`, or the uploader | Soft delete (`204`): hidden from every view, duplicate check, and (later) search. The file stays in storage. |
 | POST | `/{id}/extract` | `loads.create` + `documents.upload` | Start reading a rate confirmation in the background (`202`); poll `GET /{id}`. Calling it again retries a failed read and does nothing while a read is in progress. Other document types: `400 extraction_not_supported`. No OpenAI key configured: `503 extraction_unavailable`. |
 

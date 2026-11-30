@@ -6,7 +6,6 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { ConfirmDialog, errorMessage } from "@/components/management";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -23,27 +22,26 @@ import { formatDateTime } from "@/lib/labels";
 import { queries } from "@/lib/queries";
 
 import { DocumentDialog } from "./document-dialog";
+import { DocTypeTag, LinkTag } from "./tags";
 import { UploadDialog } from "./upload-dialog";
+
+type Link = Document["links"][number];
 
 export function DocumentRow({
   document,
-  onManage,
-  onRemove,
-  removeLabel,
-  onDelete,
+  onDetachLink,
+  menu,
 }: {
   document: Document;
-  onManage?: () => void;
-  /** Detach from the record whose tab this is (the document itself stays). */
-  onRemove?: () => void;
-  removeLabel?: string;
-  onDelete?: () => void;
+  /** Documents page: detach from any of its records via the tags. */
+  onDetachLink?: (link: Link) => void;
+  menu: { label: string; onSelect: () => void; destructive?: boolean }[];
 }) {
   const Icon = document.mime_type === "application/pdf" ? FileTextIcon : FileImageIcon;
   return (
-    <li className="flex items-center gap-3 py-2" data-testid="document">
-      <Icon className="size-5 shrink-0 text-muted-foreground" />
-      <div className="flex min-w-0 flex-1 flex-col">
+    <li className="flex items-start gap-3 py-3" data-testid="document">
+      <Icon className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <a
           href={api.documents.fileUrl(document.id)}
           target="_blank"
@@ -52,16 +50,17 @@ export function DocumentRow({
         >
           {document.title}
         </a>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <DocTypeTag docType={document.doc_type} />
+          {document.links.map((link) => (
+            <LinkTag key={link.id} link={link} onDetach={onDetachLink && (() => onDetachLink(link))} />
+          ))}
+        </div>
         <span className="truncate text-xs text-muted-foreground">
-          {formatDateTime(document.created_at)} · {document.uploaded_by.full_name} ·{" "}
-          {formatBytes(document.size_bytes)}
-          {document.links.length > 0 && ` · ${document.links.map((link) => link.label).join(", ")}`}
+          {formatDateTime(document.created_at)} · {document.uploaded_by.full_name} · {formatBytes(document.size_bytes)}
         </span>
       </div>
-      <Badge variant="outline" className="hidden sm:inline-flex">
-        {DOC_TYPE_LABELS[document.doc_type]}
-      </Badge>
-      {(onManage || onRemove || onDelete) && (
+      {menu.length > 0 && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${document.title}`}>
@@ -69,13 +68,15 @@ export function DocumentRow({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {onManage && <DropdownMenuItem onSelect={onManage}>Manage</DropdownMenuItem>}
-            {onRemove && <DropdownMenuItem onSelect={onRemove}>{removeLabel}</DropdownMenuItem>}
-            {onDelete && (
-              <DropdownMenuItem variant="destructive" onSelect={onDelete}>
-                Delete
+            {menu.map((item) => (
+              <DropdownMenuItem
+                key={item.label}
+                variant={item.destructive ? "destructive" : "default"}
+                onSelect={item.onSelect}
+              >
+                {item.label}
               </DropdownMenuItem>
-            )}
+            ))}
           </DropdownMenuContent>
         </DropdownMenu>
       )}
@@ -83,34 +84,38 @@ export function DocumentRow({
   );
 }
 
-/** Documents of a load, driver, or truck (or matching `filters`), with upload. */
+type Pending =
+  | { kind: "delete"; document: Document }
+  | { kind: "detach"; document: Document; link: Link; label: string };
+
+/**
+ * Documents with upload. On the Documents page (`target` null), documents can be
+ * deleted and detached from any record. On a load, driver, or truck (`target` set),
+ * they can only be detached from that record: deleting happens on Documents only.
+ */
 export function DocumentsPanel({
   filters,
   target,
   targetLabel,
   docTypes,
   emptyText = "No documents yet.",
+  canUpload = true,
 }: {
   filters: DocumentFilters;
   target: LinkTarget | null;
   targetLabel?: string;
   docTypes: DocType[];
   emptyText?: string;
+  canUpload?: boolean;
 }) {
   const can = useCan();
   const queryClient = useQueryClient();
   const [uploading, setUploading] = useState(false);
   const [managing, setManaging] = useState<number | null>(null);
-  const [deleting, setDeleting] = useState<Document | null>(null);
-  const [removing, setRemoving] = useState<Document | null>(null);
+  const [pending, setPending] = useState<Pending | null>(null);
   const { data, isPending, error } = useQuery(queries.documents(filters));
   const items = data?.items ?? [];
-
-  async function remove(document: Document) {
-    await api.documents.remove(document.id);
-    await queryClient.invalidateQueries({ queryKey: ["documents"] });
-    toast.success(`${document.title} deleted.`);
-  }
+  const onDocumentsPage = target === null;
 
   /** The link between a document and this tab's record, if any. */
   function linkHere(document: Document) {
@@ -123,17 +128,37 @@ export function DocumentsPanel({
     );
   }
 
-  async function detach(document: Document) {
-    const link = linkHere(document);
-    if (!link) return;
-    await api.documents.removeLink(document.id, link.id);
+  async function confirm(action: Pending) {
+    if (action.kind === "delete") {
+      await api.documents.remove(action.document.id);
+      toast.success(`${action.document.title} deleted.`);
+    } else {
+      await api.documents.removeLink(action.document.id, action.link.id);
+      toast.success(`${action.document.title} removed from ${action.label}.`);
+    }
     await queryClient.invalidateQueries({ queryKey: ["documents"] });
-    toast.success(`${document.title} removed from ${targetLabel}.`);
+  }
+
+  function menuFor(document: Document) {
+    const items: { label: string; onSelect: () => void; destructive?: boolean }[] = [];
+    if (can("documents.manage")) items.push({ label: "Manage", onSelect: () => setManaging(document.id) });
+    // can_delete: documents.manage, or the uploader. It also allows detaching.
+    if (onDocumentsPage && document.can_delete) {
+      items.push({ label: "Delete", destructive: true, onSelect: () => setPending({ kind: "delete", document }) });
+    }
+    const link = linkHere(document);
+    if (!onDocumentsPage && link && document.can_delete) {
+      items.push({
+        label: `Remove from ${targetLabel}`,
+        onSelect: () => setPending({ kind: "detach", document, link, label: targetLabel ?? link.label }),
+      });
+    }
+    return items;
   }
 
   return (
     <div className="flex flex-col gap-2">
-      {can("documents.upload") && (
+      {canUpload && can("documents.upload") && (
         <div>
           <Button variant="outline" size="sm" onClick={() => setUploading(true)}>
             <UploadIcon /> Upload
@@ -152,10 +177,12 @@ export function DocumentsPanel({
             <DocumentRow
               key={document.id}
               document={document}
-              onManage={can("documents.manage") ? () => setManaging(document.id) : undefined}
-              onRemove={can("documents.manage") && linkHere(document) ? () => setRemoving(document) : undefined}
-              removeLabel={`Remove from ${targetLabel}`}
-              onDelete={document.can_delete ? () => setDeleting(document) : undefined}
+              menu={menuFor(document)}
+              onDetachLink={
+                onDocumentsPage && document.can_delete
+                  ? (link) => setPending({ kind: "detach", document, link, label: link.label })
+                  : undefined
+              }
             />
           ))}
         </ul>
@@ -172,34 +199,31 @@ export function DocumentsPanel({
       <DocumentDialog
         documentId={managing}
         onOpenChange={(open) => !open && setManaging(null)}
-        canLink={target === null}
+        canLink={onDocumentsPage}
       />
-      {removing && (
+      {pending?.kind === "detach" && (
         <ConfirmDialog
           open
-          onOpenChange={(open) => !open && setRemoving(null)}
-          title={`Remove ${removing.title} from ${targetLabel}?`}
+          onOpenChange={(open) => !open && setPending(null)}
+          title={`Remove ${pending.document.title} from ${pending.label}?`}
           confirmLabel="Remove"
-          onConfirm={() => detach(removing)}
+          onConfirm={() => confirm(pending)}
         >
           <p>The document isn&apos;t deleted; it stays in Documents.</p>
         </ConfirmDialog>
       )}
-      {deleting && (
+      {pending?.kind === "delete" && (
         <ConfirmDialog
           open
-          onOpenChange={(open) => !open && setDeleting(null)}
-          title={`Delete ${deleting.title}?`}
+          onOpenChange={(open) => !open && setPending(null)}
+          title={`Delete ${pending.document.title}?`}
           confirmLabel="Delete"
           destructive
-          onConfirm={() => remove(deleting)}
+          onConfirm={() => confirm(pending)}
         >
-          <p>It is deleted everywhere, not just here.</p>
-          {deleting.links.length > 1 && (
-            <p>Also attached to: {deleting.links.filter((link) => link !== linkHere(deleting)).map((link) => link.label).join(", ")}.</p>
-          )}
-          {target && linkHere(deleting) && can("documents.manage") && (
-            <p>To take it off {targetLabel} only, use &ldquo;Remove from {targetLabel}&rdquo; instead.</p>
+          <p>It is deleted everywhere.</p>
+          {pending.document.links.length > 0 && (
+            <p>It is attached to: {pending.document.links.map((link) => link.label).join(", ")}.</p>
           )}
         </ConfirmDialog>
       )}
@@ -230,7 +254,7 @@ export function DocumentsDialog({
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>Open, upload, or remove documents.</DialogDescription>
+          <DialogDescription>Open, upload, or remove documents from this record.</DialogDescription>
         </DialogHeader>
         {open && <DocumentsPanel {...panel} />}
       </DialogContent>

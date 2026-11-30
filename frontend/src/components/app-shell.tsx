@@ -33,7 +33,8 @@ const NAV: NavItem[] = [
     label: (can) => (can("loads.view_all") ? "Loads" : "My loads"),
     show: () => true,
   },
-  { href: "/documents", label: "Documents", show: (can) => can("documents.view_all") },
+  // Everyone who uploads has a Documents page: it's where documents are deleted.
+  { href: "/documents", label: "Documents", show: (can) => can("documents.upload") },
   { href: "/drivers", label: "Drivers", show: (can) => can("drivers.manage") },
   { href: "/trucks", label: "Trucks", show: (can) => can("trucks.manage") },
   { href: "/join-requests", label: "Join requests", show: (can) => can("members.manage") },

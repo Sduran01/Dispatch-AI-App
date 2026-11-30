@@ -105,6 +105,7 @@ export const documents = {
         truck_id: filters.truck_id?.toString(),
         doc_type: filters.doc_type,
         unlinked: filters.unlinked ? "true" : undefined,
+        attached_to: filters.attached_to,
         limit: String(page.limit),
         offset: String(page.offset),
       },

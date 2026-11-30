@@ -108,6 +108,7 @@ async def list_for_org(
     truck_id: int | None = None,
     doc_type: str | None = None,
     unlinked: bool = False,
+    attached_to: str | None = None,
     sha256: str | None = None,
     limit: int = 50,
     offset: int = 0,
@@ -131,6 +132,18 @@ async def list_for_org(
                 WHERE l.document_id = d.id AND l.truck_id = %(truck_id)s))
           AND (NOT %(unlinked)s OR NOT EXISTS (
                 SELECT 1 FROM document_links l WHERE l.document_id = d.id))
+          AND (%(attached_to)s::text IS NULL
+               OR (%(attached_to)s = 'none' AND NOT EXISTS (
+                     SELECT 1 FROM document_links l WHERE l.document_id = d.id))
+               OR (%(attached_to)s = 'load' AND EXISTS (
+                     SELECT 1 FROM document_links l
+                     WHERE l.document_id = d.id AND l.load_id IS NOT NULL))
+               OR (%(attached_to)s = 'driver' AND EXISTS (
+                     SELECT 1 FROM document_links l
+                     WHERE l.document_id = d.id AND l.driver_id IS NOT NULL))
+               OR (%(attached_to)s = 'truck' AND EXISTS (
+                     SELECT 1 FROM document_links l
+                     WHERE l.document_id = d.id AND l.truck_id IS NOT NULL)))
         ORDER BY d.created_at DESC, d.id DESC
         LIMIT %(limit)s OFFSET %(offset)s
         """,  # noqa: S608 - fixed SQL fragments; values are parameters
@@ -143,6 +156,7 @@ async def list_for_org(
             "driver_id": driver_id,
             "truck_id": truck_id,
             "unlinked": unlinked,
+            "attached_to": attached_to,
             "limit": limit,
             "offset": offset,
         },

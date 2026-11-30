@@ -1,7 +1,7 @@
 """Documents. Uploads go straight to storage through presigned POSTs; see
 services/documents.py for the flow, permissions, and the driver data scope."""
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Query, Request, status
 from fastapi.responses import RedirectResponse, Response
@@ -108,6 +108,10 @@ async def list_documents(
     truck_id: int | None = None,
     doc_type: DocType | None = None,
     unlinked: Annotated[bool, Query(description="Only documents with no links.")] = False,
+    attached_to: Annotated[
+        Literal["load", "driver", "truck", "none"] | None,
+        Query(description="Documents attached to any load, driver, or truck, or to nothing."),
+    ] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> DocumentPage:
@@ -119,6 +123,7 @@ async def list_documents(
         truck_id=truck_id,
         doc_type=doc_type,
         unlinked=unlinked,
+        attached_to=attached_to,
         limit=limit,
         offset=offset,
     )
@@ -165,6 +170,8 @@ async def add_link(
 async def remove_link(
     document_id: int, link_id: int, user: CurrentUserDep, conn: DbConn
 ) -> DocumentResponse:
+    """Detach (documents.manage, or the uploader for links to records they can see).
+    The document itself stays."""
     return to_response(await documents.remove_link(conn, user, document_id, link_id), user)
 
 

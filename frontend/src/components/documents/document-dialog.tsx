@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ExternalLinkIcon, XIcon } from "lucide-react";
+import { ExternalLinkIcon } from "lucide-react";
 import Link from "next/link";
 import { useId, useState } from "react";
 import { toast } from "sonner";
@@ -18,6 +18,8 @@ import type { DocType, Document, LinkTarget } from "@/lib/api/types";
 import { DOC_TYPE_LABELS, formatBytes } from "@/lib/documents";
 import { formatDateTime } from "@/lib/labels";
 import { queries } from "@/lib/queries";
+
+import { LinkTag } from "./tags";
 
 type TargetKind = "load" | "driver" | "truck";
 
@@ -176,13 +178,8 @@ function DocumentDetails({ document, canLink }: { document: Document; canLink: b
         ) : (
           <ul className="flex flex-wrap gap-2">
             {document.links.map((link) => (
-              <li key={link.id} className="flex items-center gap-1 rounded-md border bg-muted/40 py-0.5 pr-1 pl-2 text-sm">
-                {link.label}
-                {canLink && (
-                  <Button variant="ghost" size="icon-xs" aria-label={`Detach from ${link.label}`} onClick={() => unlink(link.id)}>
-                    <XIcon />
-                  </Button>
-                )}
+              <li key={link.id}>
+                <LinkTag link={link} onDetach={canLink ? () => unlink(link.id) : undefined} />
               </li>
             ))}
           </ul>

@@ -255,7 +255,11 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Remove Link */
+        /**
+         * Remove Link
+         * @description Detach (documents.manage, or the uploader for links to records they can see).
+         *     The document itself stays.
+         */
         delete: operations["remove_link_api_documents__document_id__links__link_id__delete"];
         options?: never;
         head?: never;
@@ -1600,6 +1604,8 @@ export interface operations {
                 doc_type?: ("rate_confirmation" | "bol" | "pod" | "invoice" | "lumper_receipt" | "w9" | "insurance" | "registration" | "cdl" | "other") | null;
                 /** @description Only documents with no links. */
                 unlinked?: boolean;
+                /** @description Documents attached to any load, driver, or truck, or to nothing. */
+                attached_to?: ("load" | "driver" | "truck" | "none") | null;
                 limit?: number;
                 offset?: number;
             };

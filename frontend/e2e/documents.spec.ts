@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { expect, test, type Page } from "@playwright/test";
 
 import { approvedDriver, confirmDialog, dialog, registerDispatcher } from "./helpers";
@@ -166,14 +168,33 @@ test("a driver uploads a POD to their load and only sees their own documents", a
   const row = driver.page.getByTestId("document").filter({ hasText: "pod-photo.png" });
   await expect(row).toContainText("Proof of delivery (POD)");
 
-  // The driver has no Documents page and can't open the W-9.
-  await expect(driver.page.getByRole("link", { name: "Documents" })).toHaveCount(0);
-  const w9 = (await (await page.request.get("/api/documents?doc_type=w9")).json()).items[0];
-  expect((await driver.page.request.get(`/api/documents/${w9.id}`)).status()).toBe(404);
+  // On the load tab the driver can only detach their upload, not delete it.
+  await row.getByRole("button", { name: "Actions for pod-photo.png" }).click();
+  await expect(driver.page.getByRole("menuitem", { name: "Delete" })).toHaveCount(0);
+  await expect(driver.page.getByRole("menuitem", { name: "Remove from load MINE-1" })).toBeVisible();
+  await driver.page.keyboard.press("Escape");
 
   // The dispatcher sees the driver's upload on the load.
   await page.goto(`/loads/${load.id}`);
   await expect(page.getByTestId("document").filter({ hasText: "pod-photo.png" })).toContainText("Dee Driver");
+
+  // The driver's Documents page lists only their documents, not the W-9.
+  await driver.page.getByRole("link", { name: "Documents" }).click();
+  await expect(driver.page.getByTestId("document").filter({ hasText: "pod-photo.png" })).toBeVisible();
+  await expect(driver.page.getByTestId("document").filter({ hasText: "w9-2026.pdf" })).toHaveCount(0);
+  await expect(driver.page.getByRole("button", { name: "Upload" })).toHaveCount(0);
+  const w9 = (await (await page.request.get("/api/documents?doc_type=w9")).json()).items[0];
+  expect((await driver.page.request.get(`/api/documents/${w9.id}`)).status()).toBe(404);
+
+  // There they detach their own upload from the load with the tag, then delete it.
+  const myRow = driver.page.getByTestId("document").filter({ hasText: "pod-photo.png" });
+  await myRow.getByRole("button", { name: "Detach from Load MINE-1" }).click();
+  await confirmDialog(driver.page).getByRole("button", { name: "Remove" }).click();
+  await expect(myRow.getByTestId("link-tag")).toHaveCount(0);
+  await myRow.getByRole("button", { name: "Actions for pod-photo.png" }).click();
+  await driver.page.getByRole("menuitem", { name: "Delete" }).click();
+  await confirmDialog(driver.page).getByRole("button", { name: "Delete" }).click();
+  await expect(driver.page.getByTestId("document").filter({ hasText: "pod-photo.png" })).toHaveCount(0);
 });
 
 test("a dispatcher attaches a document to a truck and detaches it", async ({ page }) => {
@@ -255,6 +276,14 @@ test("on a load, documents can be renamed or removed from the load, but not atta
   await expect(dialog(page).getByRole("link", { name: "Documents" })).toBeVisible();
   await page.keyboard.press("Escape");
 
+  // Tags show the type and where it's attached; no Delete on a load tab.
+  const bolRow = page.getByTestId("document").filter({ hasText: "bol.pdf" });
+  await expect(bolRow.getByText("Bill of lading (BOL)")).toBeVisible();
+  await expect(bolRow.getByTestId("link-tag")).toHaveText("Load BOL-LOAD");
+  await page.getByRole("button", { name: "Actions for bol.pdf" }).click();
+  await expect(page.getByRole("menuitem", { name: "Delete" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
   // Remove from this load keeps the document.
   await page.getByRole("button", { name: "Actions for bol.pdf" }).click();
   await page.getByRole("menuitem", { name: "Remove from load BOL-LOAD" }).click();
@@ -262,4 +291,49 @@ test("on a load, documents can be renamed or removed from the load, but not atta
   await expect(page.getByText("No documents yet.", { exact: false })).toBeVisible();
   await page.goto("/documents");
   await expect(page.getByTestId("document").filter({ hasText: "bol.pdf" })).toBeVisible();
+});
+
+test("the Documents page filters by what documents are attached to", async ({ page }) => {
+  await registerDispatcher(page);
+  const truck = await (await page.request.post("/api/trucks", { data: { unit_number: "88" } })).json();
+  for (const [name, target] of [
+    ["truck-reg.pdf", { truck_id: truck.id }],
+    ["loose-w9.pdf", null],
+  ] as const) {
+    const file = pdf(name);
+    const started = await (
+      await page.request.post("/api/documents/uploads", {
+        data: {
+          filename: name,
+          mime_type: "application/pdf",
+          size_bytes: file.buffer.length,
+          sha256: createHash("sha256").update(file.buffer).digest("hex"),
+        },
+      })
+    ).json();
+    const form = new FormData();
+    for (const [key, value] of Object.entries(started.fields as Record<string, string>)) form.append(key, value);
+    form.append("file", new Blob([file.buffer], { type: "application/pdf" }), name);
+    expect((await fetch(started.url, { method: "POST", body: form })).ok).toBeTruthy();
+    await page.request.post("/api/documents", {
+      data: { upload_token: started.upload_token, doc_type: "other", links: target ? [target] : [] },
+    });
+  }
+
+  await page.goto("/documents");
+  await expect(page.getByTestId("document")).toHaveCount(2);
+  await page.getByLabel("Filter by what it's attached to").click();
+  await page.getByRole("option", { name: "Attached to trucks" }).click();
+  await expect(page.getByTestId("document")).toHaveCount(1);
+  await expect(page.getByTestId("document")).toContainText("truck-reg.pdf");
+  await expect(page.getByTestId("link-tag")).toHaveText("Unit 88");
+  // Then one specific truck.
+  await page.getByLabel("Filter by truck").click();
+  await page.getByRole("option", { name: "Unit 88" }).click();
+  await expect(page.getByTestId("document")).toHaveCount(1);
+
+  await page.getByLabel("Filter by what it's attached to").click();
+  await page.getByRole("option", { name: "Not attached" }).click();
+  await expect(page.getByTestId("document")).toHaveCount(1);
+  await expect(page.getByTestId("document")).toContainText("loose-w9.pdf");
 });
