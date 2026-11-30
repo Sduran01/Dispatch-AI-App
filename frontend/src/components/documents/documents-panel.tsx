@@ -28,10 +28,15 @@ import { UploadDialog } from "./upload-dialog";
 export function DocumentRow({
   document,
   onManage,
+  onRemove,
+  removeLabel,
   onDelete,
 }: {
   document: Document;
   onManage?: () => void;
+  /** Detach from the record whose tab this is (the document itself stays). */
+  onRemove?: () => void;
+  removeLabel?: string;
   onDelete?: () => void;
 }) {
   const Icon = document.mime_type === "application/pdf" ? FileTextIcon : FileImageIcon;
@@ -56,7 +61,7 @@ export function DocumentRow({
       <Badge variant="outline" className="hidden sm:inline-flex">
         {DOC_TYPE_LABELS[document.doc_type]}
       </Badge>
-      {(onManage || onDelete) && (
+      {(onManage || onRemove || onDelete) && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${document.title}`}>
@@ -65,6 +70,7 @@ export function DocumentRow({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             {onManage && <DropdownMenuItem onSelect={onManage}>Manage</DropdownMenuItem>}
+            {onRemove && <DropdownMenuItem onSelect={onRemove}>{removeLabel}</DropdownMenuItem>}
             {onDelete && (
               <DropdownMenuItem variant="destructive" onSelect={onDelete}>
                 Delete
@@ -96,6 +102,7 @@ export function DocumentsPanel({
   const [uploading, setUploading] = useState(false);
   const [managing, setManaging] = useState<number | null>(null);
   const [deleting, setDeleting] = useState<Document | null>(null);
+  const [removing, setRemoving] = useState<Document | null>(null);
   const { data, isPending, error } = useQuery(queries.documents(filters));
   const items = data?.items ?? [];
 
@@ -103,6 +110,25 @@ export function DocumentsPanel({
     await api.documents.remove(document.id);
     await queryClient.invalidateQueries({ queryKey: ["documents"] });
     toast.success(`${document.title} deleted.`);
+  }
+
+  /** The link between a document and this tab's record, if any. */
+  function linkHere(document: Document) {
+    if (!target) return undefined;
+    return document.links.find(
+      (link) =>
+        (target.load_id != null && link.load_id === target.load_id) ||
+        (target.driver_id != null && link.driver_id === target.driver_id) ||
+        (target.truck_id != null && link.truck_id === target.truck_id),
+    );
+  }
+
+  async function detach(document: Document) {
+    const link = linkHere(document);
+    if (!link) return;
+    await api.documents.removeLink(document.id, link.id);
+    await queryClient.invalidateQueries({ queryKey: ["documents"] });
+    toast.success(`${document.title} removed from ${targetLabel}.`);
   }
 
   return (
@@ -127,6 +153,8 @@ export function DocumentsPanel({
               key={document.id}
               document={document}
               onManage={can("documents.manage") ? () => setManaging(document.id) : undefined}
+              onRemove={can("documents.manage") && linkHere(document) ? () => setRemoving(document) : undefined}
+              removeLabel={`Remove from ${targetLabel}`}
               onDelete={document.can_delete ? () => setDeleting(document) : undefined}
             />
           ))}
@@ -140,7 +168,23 @@ export function DocumentsPanel({
         targetLabel={targetLabel}
         docTypes={docTypes}
       />
-      <DocumentDialog documentId={managing} onOpenChange={(open) => !open && setManaging(null)} />
+      {/* Attaching to other records is done from the Documents page only. */}
+      <DocumentDialog
+        documentId={managing}
+        onOpenChange={(open) => !open && setManaging(null)}
+        canLink={target === null}
+      />
+      {removing && (
+        <ConfirmDialog
+          open
+          onOpenChange={(open) => !open && setRemoving(null)}
+          title={`Remove ${removing.title} from ${targetLabel}?`}
+          confirmLabel="Remove"
+          onConfirm={() => detach(removing)}
+        >
+          <p>The document isn&apos;t deleted; it stays in Documents.</p>
+        </ConfirmDialog>
+      )}
       {deleting && (
         <ConfirmDialog
           open
@@ -150,7 +194,13 @@ export function DocumentsPanel({
           destructive
           onConfirm={() => remove(deleting)}
         >
-          <p>It is removed from every load, driver, and truck it is attached to.</p>
+          <p>It is deleted everywhere, not just here.</p>
+          {deleting.links.length > 1 && (
+            <p>Also attached to: {deleting.links.filter((link) => link !== linkHere(deleting)).map((link) => link.label).join(", ")}.</p>
+          )}
+          {target && linkHere(deleting) && can("documents.manage") && (
+            <p>To take it off {targetLabel} only, use &ldquo;Remove from {targetLabel}&rdquo; instead.</p>
+          )}
         </ConfirmDialog>
       )}
     </div>

@@ -2,6 +2,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLinkIcon, XIcon } from "lucide-react";
+import Link from "next/link";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 
@@ -47,7 +48,9 @@ function AddLink({ document }: { document: Document }) {
   const [kind, setKind] = useState<TargetKind>("load");
   const [value, setValue] = useState("");
   const [pending, setPending] = useState(false);
-  const options = useTargetOptions(kind);
+  // Records the document is already attached to aren't offered again.
+  const attached = new Set(document.links.map((link) => String(link[`${kind}_id`] ?? "")));
+  const options = useTargetOptions(kind).filter((option) => !attached.has(option.value));
 
   async function add() {
     const target: LinkTarget = { [`${kind}_id`]: Number(value) };
@@ -106,7 +109,7 @@ function AddLink({ document }: { document: Document }) {
   );
 }
 
-function DocumentDetails({ document }: { document: Document }) {
+function DocumentDetails({ document, canLink }: { document: Document; canLink: boolean }) {
   const queryClient = useQueryClient();
   const titleId = useId();
   const typeId = useId();
@@ -175,26 +178,43 @@ function DocumentDetails({ document }: { document: Document }) {
             {document.links.map((link) => (
               <li key={link.id} className="flex items-center gap-1 rounded-md border bg-muted/40 py-0.5 pr-1 pl-2 text-sm">
                 {link.label}
-                <Button variant="ghost" size="icon-xs" aria-label={`Detach from ${link.label}`} onClick={() => unlink(link.id)}>
-                  <XIcon />
-                </Button>
+                {canLink && (
+                  <Button variant="ghost" size="icon-xs" aria-label={`Detach from ${link.label}`} onClick={() => unlink(link.id)}>
+                    <XIcon />
+                  </Button>
+                )}
               </li>
             ))}
           </ul>
         )}
       </div>
-      <AddLink document={document} />
+      {canLink ? (
+        <AddLink document={document} />
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          To attach it to other loads, drivers, or trucks, use{" "}
+          <Link href="/documents" className="underline underline-offset-4">
+            Documents
+          </Link>
+          .
+        </p>
+      )}
     </div>
   );
 }
 
-/** Manage one document: rename, change type, attach and detach (documents.manage). */
+/**
+ * Manage one document (documents.manage): rename and change type everywhere; attach to
+ * and detach from other records only on the Documents page (`canLink`).
+ */
 export function DocumentDialog({
   documentId,
   onOpenChange,
+  canLink,
 }: {
   documentId: number | null;
   onOpenChange: (open: boolean) => void;
+  canLink: boolean;
 }) {
   const { data, isPending, error } = useQuery({
     ...queries.document(documentId ?? 0),
@@ -206,14 +226,16 @@ export function DocumentDialog({
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{data?.title ?? "Document"}</DialogTitle>
-          <DialogDescription>Rename it, change its type, or attach it to loads, drivers, and trucks.</DialogDescription>
+          <DialogDescription>
+            {canLink ? "Rename it, change its type, or attach it to loads, drivers, and trucks." : "Rename it or change its type."}
+          </DialogDescription>
         </DialogHeader>
         {isPending ? (
           <Skeleton className="h-40 w-full" />
         ) : error ? (
           <p className="text-sm text-destructive">{errorMessage(error)}</p>
         ) : (
-          <DocumentDetails key={`${data.id}-${data.updated_at}`} document={data} />
+          <DocumentDetails key={`${data.id}-${data.updated_at}`} document={data} canLink={canLink} />
         )}
       </DialogContent>
     </Dialog>

@@ -192,6 +192,10 @@ test("a dispatcher attaches a document to a truck and detaches it", async ({ pag
   await page.getByRole("option", { name: "Unit 77" }).click();
   await dialog(page).getByRole("button", { name: "Attach" }).click();
   await expect(dialog(page).getByRole("button", { name: "Detach from Unit 77" })).toBeVisible();
+  // Already-attached records aren't offered again.
+  await dialog(page).getByLabel("Record").click();
+  await expect(page.getByRole("option", { name: "Unit 77" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
 
   // It shows up on the truck.
   await page.keyboard.press("Escape");
@@ -219,4 +223,43 @@ test("deleting a document hides it", async ({ page }) => {
   await page.getByRole("menuitem", { name: "Delete" }).click();
   await confirmDialog(page).getByRole("button", { name: "Delete" }).click();
   await expect(page.getByText("No documents match.")).toBeVisible();
+});
+
+test("on a load, documents can be renamed or removed from the load, but not attached elsewhere", async ({ page }) => {
+  await registerDispatcher(page);
+  const load = await (
+    await page.request.post("/api/loads", {
+      data: {
+        load_number: "BOL-LOAD",
+        stops: [
+          { stop_type: "pickup", address: "1 A St", city: "Fresno", state: "CA" },
+          { stop_type: "delivery", address: "2 B St", city: "Dallas", state: "TX" },
+        ],
+      },
+    })
+  ).json();
+  await page.goto(`/loads/${load.id}`);
+  await page.getByRole("button", { name: "Upload" }).click();
+  await dialog(page).getByLabel("Type").click();
+  await page.getByRole("option", { name: "Bill of lading (BOL)" }).click();
+  await dialog(page).getByLabel(/Choose a file/).setInputFiles(pdf("bol.pdf"));
+  await expect(page.getByText("bol.pdf uploaded.")).toBeVisible();
+
+  // Manage here: rename and type only; linking lives on the Documents page.
+  await page.getByRole("button", { name: "Actions for bol.pdf" }).click();
+  await page.getByRole("menuitem", { name: "Manage" }).click();
+  await expect(dialog(page).getByText("Load BOL-LOAD")).toBeVisible();
+  await expect(dialog(page).getByLabel("Attach to")).toHaveCount(0);
+  await expect(dialog(page).getByLabel("Record")).toHaveCount(0);
+  await expect(dialog(page).getByRole("button", { name: /Detach from/ })).toHaveCount(0);
+  await expect(dialog(page).getByRole("link", { name: "Documents" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Remove from this load keeps the document.
+  await page.getByRole("button", { name: "Actions for bol.pdf" }).click();
+  await page.getByRole("menuitem", { name: "Remove from load BOL-LOAD" }).click();
+  await confirmDialog(page).getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByText("No documents yet.", { exact: false })).toBeVisible();
+  await page.goto("/documents");
+  await expect(page.getByTestId("document").filter({ hasText: "bol.pdf" })).toBeVisible();
 });

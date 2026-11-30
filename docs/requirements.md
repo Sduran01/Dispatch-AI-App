@@ -184,6 +184,7 @@ Soft deletion or archiving of a parent does not physically delete its dependent 
 - **Files:** PDF, JPEG, or PNG, at most 25 MB. The file type is checked from the file's contents, not only its name.
 - **Duplicates:** uploading a file already in the organization (same contents) shows a warning with the existing document. Uploading anyway is allowed.
 - **Deletion:** soft delete (see 9.2). Dispatchers can delete any document; drivers only their own uploads.
+- **Attaching:** documents are attached to other loads, drivers, or trucks from the Documents page. On a load, driver, or truck, a document can be renamed, retyped, or removed from that record without deleting it.
 - **New load from a rate confirmation:** a dispatcher chooses to upload the rate confirmation or enter the load manually. After upload, the load form is shown next to the document; saving creates the load and attaches the document (FR-4). Uploaded rate confirmations not yet turned into a load are listed so they can be resumed or discarded, with their reading status.
 - **Automatic reading (5.1):** right after upload, the rate confirmation is read in the background. The review screen waits ("Reading your rate confirmation…"), then shows the form filled in with flagged fields highlighted; the dispatcher checks, corrects, and saves. If reading fails, the reason is shown with Try again and Enter manually instead. Documents that are not rate confirmations are reported as such. Extraction results include the rate, so only users who can see rates see them.
 
