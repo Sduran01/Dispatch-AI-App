@@ -1,0 +1,184 @@
+"use client";
+
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { MoreHorizontalIcon, PlusIcon } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+
+import { PageHeader } from "@/components/app-shell";
+import { ActiveBadge, ConfirmDialog, StatusTabs, TableState } from "@/components/management";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import * as api from "@/lib/api/endpoints";
+import type { ActiveStatus, Driver, DriverCreate } from "@/lib/api/types";
+import { RequirePermission } from "@/lib/auth";
+import { queries } from "@/lib/queries";
+
+import { DriverFormDialog } from "./driver-form-dialog";
+
+type Dialog =
+  | { kind: "create" }
+  | { kind: "edit"; driver: Driver }
+  | { kind: "deactivate"; driver: Driver }
+  | { kind: "reactivate"; driver: Driver };
+
+function DriversScreen() {
+  const queryClient = useQueryClient();
+  const [status, setStatus] = useState<ActiveStatus>("active");
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const { data = [], isPending, error } = useQuery(queries.drivers(status));
+  const close = () => setDialog(null);
+
+  async function refresh() {
+    await queryClient.invalidateQueries({ queryKey: ["drivers"] });
+  }
+
+  async function save(values: Partial<DriverCreate>) {
+    if (dialog?.kind === "edit") {
+      await api.drivers.update(dialog.driver.id, values);
+      toast.success("Driver updated.");
+    } else {
+      const driver = await api.drivers.create(values as DriverCreate);
+      toast.success(`${driver.full_name} added.`);
+    }
+    await refresh();
+  }
+
+  async function setActive(driver: Driver, active: boolean) {
+    await (active ? api.drivers.reactivate(driver.id) : api.drivers.deactivate(driver.id));
+    toast.success(`${driver.full_name} ${active ? "reactivated" : "deactivated"}.`);
+    await refresh();
+  }
+
+  return (
+    <>
+      <PageHeader
+        title="Drivers"
+        description="Inactive drivers are kept for history but can't be assigned."
+        actions={
+          <Button onClick={() => setDialog({ kind: "create" })}>
+            <PlusIcon /> Add driver
+          </Button>
+        }
+      />
+      <StatusTabs value={status} onChange={setStatus} />
+      <TableState
+        isPending={isPending}
+        error={error}
+        empty={data.length === 0}
+        emptyText={
+          status === "inactive"
+            ? "No inactive drivers."
+            : "No drivers yet. Add one, or share your join code from the Organization page."
+        }
+      >
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Name</TableHead>
+              <TableHead>Phone</TableHead>
+              <TableHead>CDL</TableHead>
+              <TableHead>Truck</TableHead>
+              <TableHead>Login</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead className="w-12">
+                <span className="sr-only">Actions</span>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {data.map((driver) => (
+              <TableRow key={driver.id}>
+                <TableCell className="font-medium">{driver.full_name}</TableCell>
+                <TableCell>{driver.phone ?? "—"}</TableCell>
+                <TableCell>{driver.cdl_number ?? "—"}</TableCell>
+                <TableCell>{driver.current_truck ? `Unit ${driver.current_truck.unit_number}` : "—"}</TableCell>
+                <TableCell>
+                  {driver.user_id ? (
+                    <Badge variant="secondary">Has login</Badge>
+                  ) : (
+                    <span className="text-muted-foreground">None</span>
+                  )}
+                </TableCell>
+                <TableCell>
+                  <ActiveBadge active={driver.is_active} />
+                </TableCell>
+                <TableCell>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${driver.full_name}`}>
+                        <MoreHorizontalIcon />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onSelect={() => setDialog({ kind: "edit", driver })}>Edit</DropdownMenuItem>
+                      {driver.is_active ? (
+                        <DropdownMenuItem variant="destructive" onSelect={() => setDialog({ kind: "deactivate", driver })}>
+                          Deactivate
+                        </DropdownMenuItem>
+                      ) : (
+                        <DropdownMenuItem onSelect={() => setDialog({ kind: "reactivate", driver })}>
+                          Reactivate
+                        </DropdownMenuItem>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableState>
+
+      <DriverFormDialog
+        open={dialog?.kind === "create" || dialog?.kind === "edit"}
+        onOpenChange={(open) => !open && close()}
+        driver={dialog?.kind === "edit" ? dialog.driver : undefined}
+        onSubmit={save}
+      />
+      {(dialog?.kind === "deactivate" || dialog?.kind === "reactivate") && (
+        <ConfirmDialog
+          open
+          onOpenChange={(open) => !open && close()}
+          title={`${dialog.kind === "deactivate" ? "Deactivate" : "Reactivate"} ${dialog.driver.full_name}?`}
+          confirmLabel={dialog.kind === "deactivate" ? "Deactivate" : "Reactivate"}
+          destructive={dialog.kind === "deactivate"}
+          onConfirm={() => setActive(dialog.driver, dialog.kind === "reactivate")}
+        >
+          {dialog.kind === "deactivate" ? (
+            <>
+              <p>The driver can no longer be assigned, and their current truck is unassigned.</p>
+              {dialog.driver.user_id && (
+                <p>
+                  Their login is also disabled and they are signed out, unless they are also a
+                  dispatcher.
+                </p>
+              )}
+              <p>A driver on an active load can&apos;t be deactivated.</p>
+            </>
+          ) : (
+            <p>
+              The driver can be assigned again
+              {dialog.driver.user_id ? ", and they can log in again" : ""}.
+            </p>
+          )}
+        </ConfirmDialog>
+      )}
+    </>
+  );
+}
+
+export default function DriversPage() {
+  return (
+    <RequirePermission permission="drivers.manage">
+      <DriversScreen />
+    </RequirePermission>
+  );
+}

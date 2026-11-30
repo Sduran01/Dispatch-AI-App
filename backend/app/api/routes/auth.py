@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Cookie, Response, status
+from fastapi import APIRouter, Body, Cookie, Response, status
 
 from app.api.cookies import REFRESH_COOKIE, clear_auth_cookies, set_auth_cookies
 from app.api.deps import CurrentUserDep, DbConn, SettingsDep
@@ -20,6 +20,43 @@ router = APIRouter(tags=["auth"])
 
 RefreshCookie = Annotated[str | None, Cookie(alias=REFRESH_COOKIE)]
 
+# Valid example bodies for Swagger UI, which otherwise pre-fills every optional
+# field (including join_code) with "string".
+REGISTER_EXAMPLES = {
+    "dispatcher": {
+        "summary": "Dispatcher (creates an organization)",
+        "value": {
+            "email": "dispatcher@example.com",
+            "password": "correct-horse-battery",
+            "full_name": "Dana Dispatcher",
+            "phone": "555-0100",
+            "account_type": "dispatcher",
+            "organization": {"name": "Dana Freight", "usdot_number": "1000001"},
+        },
+    },
+    "both": {
+        "summary": "Owner-operator (dispatcher and driver)",
+        "value": {
+            "email": "owner@example.com",
+            "password": "correct-horse-battery",
+            "full_name": "Olive Owner",
+            "account_type": "both",
+            "organization": {"name": "Olive Trucking", "usdot_number": "1000002"},
+        },
+    },
+    "driver": {
+        "summary": "Driver (joins with a join code; pending until approved)",
+        "value": {
+            "email": "driver@example.com",
+            "password": "correct-horse-battery",
+            "full_name": "Drew Driver",
+            "phone": "555-0101",
+            "account_type": "driver",
+            "join_code": "K7P4QX9M",
+        },
+    },
+}
+
 
 def to_me(user: CurrentUser) -> MeResponse:
     return MeResponse(
@@ -36,7 +73,10 @@ def to_me(user: CurrentUser) -> MeResponse:
 
 @router.post("/register", status_code=status.HTTP_201_CREATED, response_model=RegisterResponse)
 async def register(
-    body: RegisterRequest, response: Response, conn: DbConn, settings: SettingsDep
+    body: Annotated[RegisterRequest, Body(openapi_examples=REGISTER_EXAMPLES)],
+    response: Response,
+    conn: DbConn,
+    settings: SettingsDep,
 ) -> RegisterResponse:
     """Dispatcher/both: create an organization and log in. Driver: create a pending
     join request (no login until a dispatcher approves)."""

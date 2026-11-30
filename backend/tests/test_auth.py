@@ -232,3 +232,11 @@ def test_allowed_origin_is_accepted(client: TestClient) -> None:
     register_dispatcher(client)
     response = client.post("/api/auth/refresh", headers={"Origin": "http://localhost:3000"})
     assert response.status_code == 204
+
+
+def test_register_swagger_examples_are_valid() -> None:
+    from app.api.routes.auth import REGISTER_EXAMPLES
+    from app.schemas.auth import RegisterRequest
+
+    for example in REGISTER_EXAMPLES.values():
+        RegisterRequest(**example["value"])

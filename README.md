@@ -9,15 +9,15 @@
 - Local document storage: RustFS (S3-compatible) in Docker Compose. It replaced MinIO, whose Docker images are no longer published. Amazon S3 is used when deployed.
 - Auth and registration: dispatcher/driver/both registration, join codes, dispatcher approval, and JWT with rotating refresh tokens in httpOnly cookies. See `docs/api-design.md`.
 - Trucks and drivers: list, create, update, deactivate, and reactivate, scoped to the organization. Deactivation is blocked by active loads and disables a driver-only login. Drivers can read their own record.
+- Frontend foundation: Next.js app for login, registration, joining with a code or invite link, join requests, the organization's join code, trucks, drivers, and the driver's profile. Playwright end-to-end tests run against the real backend.
 
-**Next slices, in order**
+**Next slices, in order** (each slice now ships its backend and its screens together)
 
 1. Loads and stops: created in one transaction, with status rules, assignment rules, and the driver data scope.
 2. Documents: S3 upload through presigned URLs, document links, and soft delete.
 3. Rate confirmation extraction with human review.
 4. Hybrid search: full-text and pgvector.
 5. Read-only application agent (LangGraph).
-6. Frontend (Next.js).
 
 Each slice is planned and approved before implementation. API conventions and permissions are recorded in `docs/api-design.md`.
 
@@ -28,6 +28,7 @@ Each slice is planned and approved before implementation. API conventions and pe
 - Git
 - Docker and Docker Compose
 - uv
+- [nvm](https://github.com/nvm-sh/nvm) and Node.js 26 LTS (pinned in `.nvmrc`; on WSL, install Node inside WSL, not the Windows installer)
 - dbmate
 - PostgreSQL client utilities (for schema dumping)
 - VS Code (optional)
@@ -116,7 +117,41 @@ dbmate --url "$TEST_DATABASE_URL" --no-dump-schema up
 
 The test fixtures refuse to run unless the test database name ends in `_test`.
 
-### 7. Stop the infrastructure
+### 7. Run the frontend
+
+In a second terminal, with the backend running on port 8000:
+
+```bash
+nvm install        # first time: installs the Node version in .nvmrc
+nvm use
+cd frontend
+npm install
+npm run dev
+```
+
+- App: <http://localhost:3000>
+- Next.js forwards `/api/*` to the backend (`API_ORIGIN`, default `http://127.0.0.1:8000`), so the browser talks to one origin and the auth cookies work without CORS. Deployments route `/api/*` the same way (see `docs/api-design.md`).
+
+Checks and tools:
+
+```bash
+npm run lint
+npm run typecheck
+npm run build
+npm run gen:api    # regenerate src/lib/api/schema.d.ts after changing backend models
+```
+
+#### End-to-end tests
+
+Playwright runs the real stack on separate ports (API on 8001 against the test database, a production build of the app on 3001), so your dev servers can keep running. The test database must be created and migrated (see step 6). Its data is emptied at the start of each run.
+
+```bash
+cd frontend
+npx playwright install --with-deps chromium   # first time; installing system libraries asks for sudo
+npm run test:e2e
+```
+
+### 8. Stop the infrastructure
 
 ```bash
 docker compose down

@@ -1,0 +1,32 @@
+// Friendly names for the generated API types. Regenerate schema.d.ts with
+// `npm run gen:api` whenever the backend's request or response models change.
+import type { components } from "./schema";
+
+type Schemas = components["schemas"];
+
+export type Me = Schemas["MeResponse"];
+export type RegisterRequest = Schemas["RegisterRequest"];
+export type RegisterResponse = Schemas["RegisterResponse"];
+export type LoginRequest = Schemas["LoginRequest"];
+
+export type JoinRequest = Schemas["JoinRequest"];
+export type ApproveJoinResponse = Schemas["ApproveJoinResponse"];
+
+export type Truck = Schemas["TruckResponse"];
+export type TruckCreate = Schemas["TruckCreate"];
+export type TruckUpdate = Schemas["TruckUpdate"];
+export type EquipmentType = NonNullable<Truck["equipment_type"]>;
+
+export type Driver = Schemas["DriverResponse"];
+export type DriverCreate = Schemas["DriverCreate"];
+export type DriverUpdate = Schemas["DriverUpdate"];
+
+export type ActiveStatus = "active" | "inactive" | "all";
+
+// Permission names checked by the UI. The backend enforces them; the UI only
+// uses them to decide what to show (see docs/api-design.md §3).
+export type Permission =
+  | "organization.manage"
+  | "members.manage"
+  | "trucks.manage"
+  | "drivers.manage";

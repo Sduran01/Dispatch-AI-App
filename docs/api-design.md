@@ -5,6 +5,7 @@ This document records API conventions, the permission catalog, and an overview o
 ## 1. Conventions
 
 - **Base path:** application routes live under `/api`. Health probes are at `/health` (liveness) and `/health/ready` (database and storage).
+- **Same origin as the frontend:** the browser reaches the API through the frontend's origin. In development, Next.js forwards `/api/*` to FastAPI (`frontend/next.config.ts`). In production, the load balancer must route `/api/*` on the app's domain to the API and everything else to Next.js. The auth cookies are scoped to `/api` and `/api/auth`, so page requests never carry them and the Next.js server cannot see the session: authenticated pages render and fetch in the browser.
 - **Format:** JSON request and response bodies. Unknown fields in request bodies are rejected.
 - **Layers:** routes are thin. Services enforce authorization, data scope, and business rules. Repositories contain parameterized SQL only.
 - **Transactions:** each request runs in one database transaction. It commits when the handler succeeds and rolls back on any error, and the commit finishes before the response is sent.
@@ -41,7 +42,7 @@ JWT access tokens with rotating refresh tokens, both in httpOnly cookies. The fr
 Both cookies are `HttpOnly`, and `Secure` outside local development (`COOKIE_SECURE`).
 
 - **Per-request user check:** the access token identifies the user only. Every request loads the user, their roles, and their status from the database, so deactivation and role changes take effect immediately.
-- **Refresh:** when the API returns `401`, the frontend calls `POST /api/auth/refresh` once and retries the request. If refresh also fails, it sends the user to the login page.
+- **Refresh:** when the API returns `401`, the frontend calls `POST /api/auth/refresh` once and retries the request. Concurrent `401`s wait for the same refresh (`frontend/src/lib/api/client.ts`), because a second refresh would reuse a rotated token and revoke every session. If refresh also fails, or the account turns out to be deactivated, the frontend sends the user to the login page.
 - **Rotation:** each refresh revokes the presented token and issues a new pair. Presenting an already-revoked token revokes all of the user's sessions, because the token may have been stolen.
 - **CSRF:** besides SameSite cookies, `POST`, `PUT`, `PATCH`, and `DELETE` requests carrying an `Origin` header that is not in `CORS_ORIGINS` are rejected with `403 csrf_origin_rejected`.
 - **Login:** a wrong password and an unknown email return the same `401 invalid_credentials`, and take the same time.
