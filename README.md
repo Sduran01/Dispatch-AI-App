@@ -11,13 +11,13 @@
 - Trucks and drivers: list, create, update, deactivate, and reactivate, scoped to the organization. Deactivation is blocked by active loads and disables a driver-only login. Drivers can read their own record.
 - Loads and stops: create, edit, assign, status flow, and delete, with facility-local appointment times, broker matching by MC/DOT, duplicate and double-booking warnings, and drivers' read-only view of their own loads (no rate).
 - Documents: uploads straight to S3/RustFS with presigned POSTs (PDF, JPEG, PNG up to 25 MB), verification of the stored file, duplicate warnings, linking to loads, drivers, and trucks, driver uploads (BOL, POD, CDL), and soft delete. New load starts from an uploaded rate confirmation (reviewed beside the form) or manual entry, with unfinished uploads to resume. Stops are color-coded by type.
+- Rate confirmation extraction: uploaded rate confirmations are read in the background with the OpenAI API (PDF text and page images, so scans work), and the review form opens filled in with missing or uncertain fields highlighted. The broker is optional and linked only by MC/DOT. Accuracy is measured with a local evaluation script.
 - Frontend foundation: Next.js app for login, registration, joining with a code or invite link, join requests, the organization's join code, trucks, drivers, and the driver's profile. Playwright end-to-end tests run against the real backend.
 
 **Next slices, in order** (each slice now ships its backend and its screens together)
 
-1. Rate confirmation extraction with human review: fills the New load review form from the uploaded document.
-2. Hybrid search: full-text and pgvector.
-3. Read-only application agent (LangGraph).
+1. Hybrid search: full-text and pgvector.
+2. Read-only application agent (LangGraph).
 
 Each slice is planned and approved before implementation. API conventions and permissions are recorded in `docs/api-design.md`.
 
@@ -93,6 +93,16 @@ uv run uvicorn app.main:app --reload
 - Readiness check (database and storage): <http://localhost:8000/health/ready>
 
 The backend reads its settings from the repository-root `.env`.
+
+Automatic reading of rate confirmations needs `OPENAI_API_KEY` (and optionally `EXTRACTION_MODEL`, default `gpt-6.1-sol`). Without a key, uploads work and loads are entered manually. Automated tests never call OpenAI; they use a fake reader.
+
+To measure extraction accuracy on real rate confirmations, put them in `backend/evals/data/` (git-ignored) and follow `backend/evals/data/README.md`:
+
+```bash
+cd backend
+uv run python -m evals.extraction --draft   # writes expected.draft.json to review
+uv run python -m evals.extraction           # compares against expected.json
+```
 
 `CORS_ORIGINS` is required. It lists the browser origins that may call the API with cookies, and the CSRF check rejects `POST`, `PUT`, `PATCH`, and `DELETE` requests from any other origin. The development value in `.env.example` allows the frontend (`http://localhost:3000`) and Swagger UI, which the API serves itself (`http://localhost:8000` and `http://127.0.0.1:8000`). In production, list only the deployed frontend origin. `*` is rejected.
 

@@ -4,7 +4,7 @@ from collections.abc import Awaitable, Callable
 from typing import Annotated
 
 from botocore.client import BaseClient
-from fastapi import Cookie, Depends
+from fastapi import Cookie, Depends, Request
 from psycopg import AsyncConnection
 from psycopg.rows import DictRow
 
@@ -15,6 +15,7 @@ from app.core.db import get_conn
 from app.core.errors import AuthenticationError, ForbiddenError
 from app.core.permissions import Permission
 from app.core.storage import get_s3
+from app.extraction.extractors import Extractor
 from app.services import auth
 from app.services.auth import CurrentUser
 
@@ -23,6 +24,13 @@ SettingsDep = Annotated[Settings, Depends(get_settings)]
 # commit becomes an error response instead of a success the client already received.
 DbConn = Annotated[AsyncConnection[DictRow], Depends(get_conn, scope="function")]
 S3Dep = Annotated[BaseClient, Depends(get_s3)]
+
+
+def get_extractor(request: Request) -> Extractor | None:
+    return request.app.state.extractor
+
+
+ExtractorDep = Annotated[Extractor | None, Depends(get_extractor)]
 
 
 async def get_current_user(

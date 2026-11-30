@@ -3,10 +3,10 @@ services/documents.py for the flow, permissions, and the driver data scope."""
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, BackgroundTasks, Query, Request, status
 from fastapi.responses import RedirectResponse, Response
 
-from app.api.deps import CurrentUserDep, DbConn, S3Dep, SettingsDep
+from app.api.deps import CurrentUserDep, DbConn, ExtractorDep, S3Dep, SettingsDep
 from app.schemas.documents import (
     DocType,
     DocumentCreate,
@@ -14,18 +14,25 @@ from app.schemas.documents import (
     DocumentRef,
     DocumentResponse,
     DocumentUpdate,
+    Extraction,
     LinkOut,
     LinkTarget,
     UploaderRef,
     UploadRequest,
     UploadResponse,
 )
-from app.services import documents
+from app.services import documents, extraction
+from app.services.auth import CurrentUser
 
 router = APIRouter(tags=["documents"])
 
 
-def to_response(row: dict[str, Any]) -> DocumentResponse:
+def to_response(row: dict[str, Any], user: CurrentUser) -> DocumentResponse:
+    # Extraction results include the rate: only for users who may see rates. Leaving
+    # the field unset omits it from the JSON (response_model_exclude_unset).
+    extra: dict[str, Any] = {}
+    if row["doc_type"] == "rate_confirmation" and extraction.can_see_results(user):
+        extra["extraction"] = Extraction(**extraction.extraction_view(row))
     return DocumentResponse(
         id=row["id"],
         title=row["title"],
@@ -49,6 +56,7 @@ def to_response(row: dict[str, Any]) -> DocumentResponse:
         can_delete=row["can_delete"],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
+        **extra,
     )
 
 
@@ -77,16 +85,21 @@ async def start_upload(
     )
 
 
-@router.post("", status_code=status.HTTP_201_CREATED, response_model=DocumentResponse)
+@router.post(
+    "",
+    status_code=status.HTTP_201_CREATED,
+    response_model=DocumentResponse,
+    response_model_exclude_unset=True,
+)
 async def finalize_upload(
     body: DocumentCreate, user: CurrentUserDep, conn: DbConn, s3: S3Dep, settings: SettingsDep
 ) -> DocumentResponse:
     """Step 3, after uploading the file to storage: verify it and save the document with
     its links. Without links, the document is organization-level."""
-    return to_response(await documents.finalize_upload(conn, user, s3, settings, body))
+    return to_response(await documents.finalize_upload(conn, user, s3, settings, body), user)
 
 
-@router.get("", response_model=DocumentPage)
+@router.get("", response_model=DocumentPage, response_model_exclude_unset=True)
 async def list_documents(
     user: CurrentUserDep,
     conn: DbConn,
@@ -109,12 +122,12 @@ async def list_documents(
         limit=limit,
         offset=offset,
     )
-    return DocumentPage(items=[to_response(row) for row in rows], total=total)
+    return DocumentPage(items=[to_response(row, user) for row in rows], total=total)
 
 
-@router.get("/{document_id}", response_model=DocumentResponse)
+@router.get("/{document_id}", response_model=DocumentResponse, response_model_exclude_unset=True)
 async def get_document(document_id: int, user: CurrentUserDep, conn: DbConn) -> DocumentResponse:
-    return to_response(await documents.get_document(conn, user, document_id))
+    return to_response(await documents.get_document(conn, user, document_id), user)
 
 
 @router.get("/{document_id}/file", status_code=status.HTTP_307_TEMPORARY_REDIRECT)
@@ -126,27 +139,33 @@ async def get_file(
     return RedirectResponse(url, headers={"Cache-Control": "no-store"})
 
 
-@router.patch("/{document_id}", response_model=DocumentResponse)
+@router.patch("/{document_id}", response_model=DocumentResponse, response_model_exclude_unset=True)
 async def update_document(
     document_id: int, body: DocumentUpdate, user: CurrentUserDep, conn: DbConn
 ) -> DocumentResponse:
     """Rename or change the type (documents.manage)."""
-    return to_response(await documents.update_document(conn, user, document_id, body))
+    return to_response(await documents.update_document(conn, user, document_id, body), user)
 
 
-@router.post("/{document_id}/links", response_model=DocumentResponse)
+@router.post(
+    "/{document_id}/links", response_model=DocumentResponse, response_model_exclude_unset=True
+)
 async def add_link(
     document_id: int, body: LinkTarget, user: CurrentUserDep, conn: DbConn
 ) -> DocumentResponse:
     """Attach to a load, driver, or truck (documents.manage)."""
-    return to_response(await documents.add_link(conn, user, document_id, body))
+    return to_response(await documents.add_link(conn, user, document_id, body), user)
 
 
-@router.delete("/{document_id}/links/{link_id}", response_model=DocumentResponse)
+@router.delete(
+    "/{document_id}/links/{link_id}",
+    response_model=DocumentResponse,
+    response_model_exclude_unset=True,
+)
 async def remove_link(
     document_id: int, link_id: int, user: CurrentUserDep, conn: DbConn
 ) -> DocumentResponse:
-    return to_response(await documents.remove_link(conn, user, document_id, link_id))
+    return to_response(await documents.remove_link(conn, user, document_id, link_id), user)
 
 
 @router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -154,3 +173,37 @@ async def delete_document(document_id: int, user: CurrentUserDep, conn: DbConn) 
     """Soft delete (documents.manage, or the uploader)."""
     await documents.delete_document(conn, user, document_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/{document_id}/extract",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=DocumentResponse,
+    response_model_exclude_unset=True,
+)
+async def extract(
+    document_id: int,
+    user: CurrentUserDep,
+    conn: DbConn,
+    request: Request,
+    background: BackgroundTasks,
+    s3: S3Dep,
+    settings: SettingsDep,
+    extractor: ExtractorDep,
+) -> DocumentResponse:
+    """Start reading a rate confirmation (loads.create and documents.upload). Returns at
+    once with `extraction.status` "processing"; poll GET /api/documents/{id} for the result.
+    Calling it again retries a failed read; while a read is in progress it changes nothing.
+    No extractor configured: 503 extraction_unavailable."""
+    started = await extraction.request_extraction(conn, user, document_id, extractor)
+    if started:
+        # Runs after the response, once this request's transaction has committed.
+        background.add_task(
+            extraction.run_extraction,
+            request.app.state.db_pool,
+            s3,
+            settings,
+            extractor,
+            document_id,
+        )
+    return to_response(await documents.get_document(conn, user, document_id), user)

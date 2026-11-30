@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { NONE } from "@/components/management";
 import type { EquipmentType, Load, LoadCreate, LoadStatus } from "@/lib/api/types";
-import { localToUtc, utcToLocal } from "@/lib/timezones";
+import { localToUtc, STATE_TIME_ZONES, utcToLocal } from "@/lib/timezones";
 import { optionalText, required } from "@/lib/validation";
 
 const orNull = (value: string) => (value === NONE ? null : value);
@@ -100,20 +100,15 @@ export const loadSchema = z
         }
       }),
   })
-  .superRefine((load, ctx) => {
-    const hasNumber = Boolean(load.broker_mc || load.broker_dot);
-    if (hasNumber && !load.broker_name) {
-      ctx.addIssue({ code: "custom", path: ["broker_name"], message: "Enter the broker's name." });
-    }
-    if (load.broker_name && !hasNumber) {
-      ctx.addIssue({ code: "custom", path: ["broker_mc"], message: "Enter an MC or DOT number." });
-    }
-  })
+  // The broker is optional and linked only by MC or DOT number (shared broker records
+  // always have one). A name alone is not enough to identify it, so the load is saved
+  // without a broker; it can be added later.
   .transform(({ broker_name, broker_mc, broker_dot, ...load }): LoadCreate => ({
     ...load,
-    broker: broker_name
-      ? { name: broker_name, mc_number: broker_mc || null, dot_number: broker_dot || null }
-      : null,
+    broker:
+      broker_mc || broker_dot
+        ? { name: broker_name || null, mc_number: broker_mc || null, dot_number: broker_dot || null }
+        : null,
     document_ids: [],
   }));
 
@@ -187,3 +182,69 @@ export function loadDefaults(load?: Load): LoadFormValues {
 }
 
 export type { LoadStatus };
+
+/** The `fields` of a processed extraction (backend app/extraction/normalize.py). */
+export type ExtractedFields = {
+  load_number: string | null;
+  rate: string | null;
+  broker_name: string | null;
+  broker_mc: string | null;
+  broker_dot: string | null;
+  broker_contact_name: string | null;
+  broker_contact_phone: string | null;
+  broker_contact_email: string | null;
+  commodity: string | null;
+  weight_lbs: number | null;
+  equipment_type: EquipmentType | null;
+  stops: {
+    stop_type: "pickup" | "delivery";
+    facility_name: string | null;
+    address: string | null;
+    city: string | null;
+    state: string | null;
+    zip: string | null;
+    window_start: string | null;
+    window_end: string | null;
+    reference: string | null;
+  }[];
+};
+
+/** Form values pre-filled from a rate confirmation. Times are already facility-local;
+ * the time zone comes from the stop's state, as when typing. */
+export function extractionDefaults(fields: ExtractedFields): LoadFormValues {
+  const empty = loadDefaults();
+  return {
+    ...empty,
+    load_number: fields.load_number ?? "",
+    rate: fields.rate ?? "",
+    broker_name: fields.broker_name ?? "",
+    broker_mc: fields.broker_mc ?? "",
+    broker_dot: fields.broker_dot ?? "",
+    broker_contact_name: fields.broker_contact_name ?? "",
+    broker_contact_phone: fields.broker_contact_phone ?? "",
+    broker_contact_email: fields.broker_contact_email ?? "",
+    commodity: fields.commodity ?? "",
+    weight_lbs: fields.weight_lbs?.toString() ?? "",
+    equipment_type: fields.equipment_type ?? NONE,
+    stops: fields.stops.length
+      ? fields.stops.map((stop) => ({
+          stop_type: stop.stop_type,
+          facility_name: stop.facility_name ?? "",
+          address: stop.address ?? "",
+          city: stop.city ?? "",
+          state: stop.state ?? "",
+          zip: stop.zip ?? "",
+          timezone: (stop.state && STATE_TIME_ZONES[stop.state]) || NONE,
+          window_start: stop.window_start ?? "",
+          window_end: stop.window_end ?? "",
+          reference: stop.reference ?? "",
+        }))
+      : empty.stops,
+  };
+}
+
+export const FLAG_MESSAGES = {
+  missing: "Not found on the rate confirmation.",
+  uncertain: "Unclear on the document. Check this value.",
+  invalid: "Couldn't read this value. Enter it from the document.",
+} as const;

@@ -30,28 +30,64 @@ async function fillMinimalLoad(page: Page, loadNumber: string) {
   await delivery.getByLabel("State").fill("TX");
 }
 
-test("upload a rate confirmation, review it beside the form, and save the load with it attached", async ({
-  page,
-}) => {
+test("a rate confirmation is read automatically, reviewed with flagged fields, and saved", async ({ page }) => {
   await registerDispatcher(page);
   await page.goto("/loads/new");
   await rateConDropZone(page).setInputFiles(pdf("tql-48213.pdf"));
 
   await expect(page).toHaveURL(/\/loads\/new\/review\/\d+$/);
-  await expect(page.getByRole("heading", { name: "Review rate confirmation" })).toBeVisible();
   await expect(page.locator("iframe[title='Rate confirmation: tql-48213.pdf']")).toBeVisible();
+  // The test server's fake reader fills in a load and flags one field.
+  await expect(page.getByTestId("extraction-summary")).toContainText("1 field needs your attention");
+  await expect(page.getByLabel("Load number")).toHaveValue("FAKE-48213");
+  await expect(page.getByLabel("Rate (USD, optional)")).toHaveValue("2450.00");
+  await expect(page.getByLabel("Broker name")).toHaveValue("Total Quality Logistics");
+  await expect(page.getByLabel("MC number")).toHaveValue("411443");
+  const pickup = page.getByRole("group", { name: "Stop 1: Pickup 1" });
+  await expect(pickup.getByLabel("City")).toHaveValue("Fresno");
+  await expect(pickup.getByLabel("Pickup appointment")).toHaveValue("2026-12-01T08:00");
+  await expect(pickup.getByLabel("Time zone")).toContainText("America/Los_Angeles");
 
-  await fillMinimalLoad(page, "RC-1");
+  // Flagged: the delivery address was unclear. Editing the field clears the flag.
+  const deliveryAddress = page.getByRole("group", { name: "Stop 2: Delivery 1" }).getByLabel("Address");
+  await expect(deliveryAddress).toHaveAccessibleDescription(/Unclear on the document/);
+  await deliveryAddress.fill("5 Dock Road");
+  await expect(page.getByText(/Unclear on the document/)).toHaveCount(0);
+
   await page.getByRole("button", { name: "Create load" }).click();
   await expect(page).toHaveURL(/\/loads\/\d+$/);
-  const documents = page.getByTestId("document");
-  await expect(documents).toHaveCount(1);
-  await expect(documents.first()).toContainText("tql-48213.pdf");
-  await expect(documents.first()).toContainText("Rate confirmation");
+  await expect(page.getByRole("heading", { name: "Load FAKE-48213" })).toBeVisible();
+  await expect(page.getByTestId("stop").first()).toContainText("Dec 1, 08:00 PST");
+  await expect(page.getByTestId("document").first()).toContainText("tql-48213.pdf");
 
   // It's no longer an unfinished upload.
   await page.goto("/loads/new");
   await expect(page.getByTestId("unfinished-upload")).toHaveCount(0);
+});
+
+test("when reading fails, the dispatcher can retry or enter the load manually", async ({ page }) => {
+  await registerDispatcher(page);
+  await page.goto("/loads/new");
+  await rateConDropZone(page).setInputFiles(pdf("fail.pdf")); // The fake reader fails on this name.
+
+  await expect(page.getByText("Couldn't read the rate confirmation")).toBeVisible();
+  await expect(page.getByText("The reading service could not be reached.")).toBeVisible();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("Couldn't read the rate confirmation")).toBeVisible();
+
+  await page.getByRole("button", { name: "Enter manually instead" }).click();
+  await expect(page.getByLabel("Load number")).toHaveValue("");
+  await fillMinimalLoad(page, "MANUAL-1");
+  await page.getByRole("button", { name: "Create load" }).click();
+  await expect(page.getByRole("heading", { name: "Load MANUAL-1" })).toBeVisible();
+  await expect(page.getByTestId("document").first()).toContainText("fail.pdf");
+});
+
+test("a document that isn't a rate confirmation is reported", async ({ page }) => {
+  await registerDispatcher(page);
+  await page.goto("/loads/new");
+  await rateConDropZone(page).setInputFiles(pdf("not-ratecon.pdf"));
+  await expect(page.getByText("This doesn't look like a rate confirmation.")).toBeVisible();
 });
 
 test("unfinished rate confirmations can be resumed or discarded", async ({ page }) => {
@@ -65,6 +101,7 @@ test("unfinished rate confirmations can be resumed or discarded", async ({ page 
   await page.goto("/loads/new");
   const unfinished = page.getByTestId("unfinished-upload");
   await expect(unfinished).toHaveCount(2);
+  await expect(unfinished.filter({ hasText: "second.pdf" })).toContainText("Ready to review");
 
   await unfinished.filter({ hasText: "first.pdf" }).getByRole("button", { name: "Discard" }).click();
   await confirmDialog(page).getByRole("button", { name: "Discard" }).click();
@@ -73,6 +110,8 @@ test("unfinished rate confirmations can be resumed or discarded", async ({ page 
   await unfinished.getByRole("link", { name: "Resume" }).click();
   await expect(page).toHaveURL(/\/loads\/new\/review\/\d+$/);
   await expect(page.locator("iframe[title='Rate confirmation: second.pdf']")).toBeVisible();
+  // The saved reading result is used; nothing is read again.
+  await expect(page.getByLabel("Load number")).toHaveValue("FAKE-48213");
 });
 
 test("uploading the same file twice warns and offers the existing document", async ({ page }) => {

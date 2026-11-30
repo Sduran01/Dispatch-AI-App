@@ -12,6 +12,7 @@ from app.core.config import get_settings
 from app.core.db import create_pool
 from app.core.errors import register_exception_handlers
 from app.core.storage import create_s3_client
+from app.extraction.extractors import get_extractor
 
 
 @asynccontextmanager
@@ -21,6 +22,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await pool.open()
     app.state.db_pool = pool
     app.state.s3 = create_s3_client(settings)
+    app.state.extractor = get_extractor(settings)  # None when extraction is off.
     try:
         yield
     finally:

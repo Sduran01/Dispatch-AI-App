@@ -45,6 +45,11 @@ class ConflictError(AppError):
     code = "conflict"
 
 
+class ServiceUnavailableError(AppError):
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    code = "service_unavailable"
+
+
 def error_body(code: str, message: str, details: object | None = None) -> dict:
     error: dict[str, object] = {"code": code, "message": message}
     if details is not None:

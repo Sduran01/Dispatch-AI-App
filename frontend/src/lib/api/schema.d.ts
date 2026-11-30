@@ -182,6 +182,29 @@ export interface paths {
         patch: operations["update_document_api_documents__document_id__patch"];
         trace?: never;
     };
+    "/api/documents/{document_id}/extract": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Extract
+         * @description Start reading a rate confirmation (loads.create and documents.upload). Returns at
+         *     once with `extraction.status` "processing"; poll GET /api/documents/{id} for the result.
+         *     Calling it again retries a failed read; while a read is in progress it changes nothing.
+         *     No extractor configured: 503 extraction_unavailable.
+         */
+        post: operations["extract_api_documents__document_id__extract_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents/{document_id}/file": {
         parameters: {
             query?: never;
@@ -649,8 +672,8 @@ export interface components {
         };
         /**
          * BrokerIn
-         * @description Matched by MC or DOT number; created if neither matches. Shared broker data
-         *     is never edited through a load.
+         * @description Matched by MC or DOT number; created if neither matches (which needs `name`).
+         *     Shared broker data is never edited through a load.
          */
         BrokerIn: {
             /** Dot Number */
@@ -658,7 +681,7 @@ export interface components {
             /** Mc Number */
             mc_number?: string | null;
             /** Name */
-            name: string;
+            name?: string | null;
         };
         /** BrokerOut */
         BrokerOut: {
@@ -737,6 +760,8 @@ export interface components {
              * @enum {string}
              */
             doc_type: "rate_confirmation" | "bol" | "pod" | "invoice" | "lumper_receipt" | "w9" | "insurance" | "registration" | "cdl" | "other";
+            /** @description Omitted for users without loads.view_all, because it includes the rate. */
+            extraction?: components["schemas"]["Extraction"] | null;
             /** Id */
             id: number;
             /** Links */
@@ -827,6 +852,47 @@ export interface components {
             full_name?: string | null;
             /** Phone */
             phone?: string | null;
+        };
+        /**
+         * Extraction
+         * @description Automatic reading of a rate confirmation (FR-2/FR-3).
+         */
+        Extraction: {
+            /**
+             * Error
+             * @description Why reading failed, when status is failed.
+             */
+            error: string | null;
+            /**
+             * Fields
+             * @description Values for the New load form when processed (facility-local times).
+             */
+            fields: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Flags
+             * @description Fields that need review.
+             */
+            flags: components["schemas"]["ExtractionFlag"][] | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "not_started" | "processing" | "processed" | "failed";
+        };
+        /** ExtractionFlag */
+        ExtractionFlag: {
+            /**
+             * Field
+             * @description Form field, e.g. 'rate' or 'stops.0.window_start'.
+             */
+            field: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "missing" | "uncertain" | "invalid";
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -976,6 +1042,10 @@ export interface components {
         };
         /** LoadSummary */
         LoadSummary: {
+            /** Broker Dot Number */
+            broker_dot_number: string | null;
+            /** Broker Mc Number */
+            broker_mc_number: string | null;
             /** Broker Name */
             broker_name: string | null;
             driver: components["schemas"]["DriverRef"] | null;
@@ -1714,6 +1784,39 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    extract_api_documents__document_id__extract_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: number;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -142,6 +142,25 @@ def test_broker_needs_an_identifier(dispatcher: TestClient) -> None:
     assert response.status_code == 422
 
 
+def test_broker_can_be_matched_by_number_alone(dispatcher: TestClient) -> None:
+    known = create_load(dispatcher, broker={"name": "TQL", "mc_number": "411443"})
+    matched = create_load(dispatcher, broker={"mc_number": "411443"})
+    assert matched["broker"] == known["broker"]
+
+    response = dispatcher.post("/api/loads", json=load_body(broker={"dot_number": "999"}))
+    assert response.status_code == 400
+    assert error_code(response) == "broker_name_required"
+
+
+def test_broker_is_optional_and_can_be_added_later(dispatcher: TestClient) -> None:
+    load = create_load(dispatcher)
+    assert load["broker"] is None
+    updated = dispatcher.patch(
+        f"/api/loads/{load['id']}", json={"broker": {"name": "TQL", "mc_number": "411443"}}
+    )
+    assert updated.json()["broker"]["name"] == "TQL"
+
+
 def test_broker_identifiers_of_two_brokers_conflict(dispatcher: TestClient) -> None:
     create_load(dispatcher, broker={"name": "A", "mc_number": "1"})
     create_load(dispatcher, broker={"name": "B", "dot_number": "2"})

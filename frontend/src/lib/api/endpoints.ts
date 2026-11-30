@@ -119,4 +119,6 @@ export const documents = {
   removeLink: (id: number, linkId: number) =>
     request<Document>(`/api/documents/${id}/links/${linkId}`, { method: "DELETE" }),
   remove: (id: number) => request<void>(`/api/documents/${id}`, { method: "DELETE" }),
+  /** Start reading a rate confirmation in the background (poll `get` for the result). */
+  extract: (id: number) => request<Document>(`/api/documents/${id}/extract`, { method: "POST" }),
 };

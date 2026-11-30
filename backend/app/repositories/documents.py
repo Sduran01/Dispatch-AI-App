@@ -1,6 +1,7 @@
 from typing import Any
 
 from psycopg import AsyncConnection, sql
+from psycopg.types.json import Jsonb
 
 from app.repositories.common import set_clause
 
@@ -28,10 +29,16 @@ _VISIBLE = """
     )
 """
 
-_COLUMNS = """
+# A read still "processing" after this long is treated as failed (e.g. the server
+# restarted mid-read) and can be started again.
+EXTRACTION_STALE_AFTER = "5 minutes"
+
+_COLUMNS = f"""
     d.id, d.title, d.doc_type, d.original_filename, d.mime_type, d.size_bytes, d.sha256,
-    d.status, d.storage_key, d.uploaded_by, u.full_name AS uploaded_by_name,
-    d.created_at, d.updated_at
+    d.status, d.processing_error, d.extracted_fields, d.storage_key, d.uploaded_by,
+    u.full_name AS uploaded_by_name, d.created_at, d.updated_at,
+    (d.status = 'processing'
+     AND d.updated_at < now() - interval '{EXTRACTION_STALE_AFTER}') AS extraction_stale
 """
 
 
@@ -225,3 +232,58 @@ async def own_driver_id(conn: AsyncConnection, organization_id: int, user_id: in
     )
     row = await cur.fetchone()
     return row["id"] if row else None
+
+
+async def begin_extraction(conn: AsyncConnection, organization_id: int, document_id: int) -> bool:
+    """Mark the document as being read. False if a read is already in progress (and
+    not stale), so a double click doesn't start two reads."""
+    cur = await conn.execute(
+        f"""
+        UPDATE documents
+        SET status = 'processing', processing_error = NULL
+        WHERE id = %s AND organization_id = %s AND deleted_at IS NULL
+          AND (status <> 'processing'
+               OR updated_at < now() - interval '{EXTRACTION_STALE_AFTER}')
+        RETURNING id
+        """,  # noqa: S608 - constant interval
+        (document_id, organization_id),
+    )
+    return await cur.fetchone() is not None
+
+
+async def get_for_extraction(conn: AsyncConnection, document_id: int) -> Row | None:
+    """The file and the receiving carrier (the organization) of a document being read."""
+    cur = await conn.execute(
+        """
+        SELECT d.storage_key, d.mime_type, d.original_filename,
+               o.name AS carrier_name, o.mc_number AS carrier_mc, o.usdot_number AS carrier_usdot
+        FROM documents d
+        JOIN organizations o ON o.id = d.organization_id
+        WHERE d.id = %s
+        """,
+        (document_id,),
+    )
+    return await cur.fetchone()
+
+
+async def finish_extraction(
+    conn: AsyncConnection, document_id: int, result: dict[str, Any]
+) -> None:
+    await conn.execute(
+        """
+        UPDATE documents
+        SET status = 'processed', extracted_fields = %s, processing_error = NULL
+        WHERE id = %s AND status = 'processing'
+        """,
+        (Jsonb(result), document_id),
+    )
+
+
+async def fail_extraction(conn: AsyncConnection, document_id: int, message: str) -> None:
+    await conn.execute(
+        """
+        UPDATE documents SET status = 'failed', processing_error = %s
+        WHERE id = %s AND status = 'processing'
+        """,
+        (message, document_id),
+    )

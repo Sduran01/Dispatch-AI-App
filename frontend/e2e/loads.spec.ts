@@ -106,7 +106,9 @@ test("the form warns about a likely duplicate load number", async ({ page }) => 
   await page.getByLabel("Load number").fill("DUP-1");
   await page.getByLabel("Rate (USD, optional)").click(); // Leave the load number field.
   await expect(page.getByText("Possible duplicate load")).toBeVisible();
-  await expect(page.getByText("You already have load DUP-1 from TQL.")).toBeVisible();
+  // Matched by MC number; the message names the broker as stored (brokers are shared, so an
+  // earlier load may have created it under its full name).
+  await expect(page.getByText(/^You already have load DUP-1 from .+\.$/)).toBeVisible();
 });
 
 test("a driver sees their loads without the rate and cannot change them", async ({ page, browser }) => {
@@ -165,4 +167,29 @@ test("stops are color-coded by type, toggle between types, and new pickups go af
   await page.getByRole("radiogroup", { name: "Stop 4: Delivery 2 type" }).getByRole("radio", { name: "Pickup" }).click();
   await expect(page.getByRole("group", { name: "Stop 4: Pickup 3" })).toHaveAttribute("data-stop-type", "pickup");
   await expect(page.getByRole("group", { name: "Stop 4: Pickup 3" }).getByLabel("Shipper (optional)")).toBeVisible();
+});
+
+test("a load can be saved without a broker, and the broker added later", async ({ page }) => {
+  await registerDispatcher(page);
+  await page.goto("/loads/new/manual");
+  await page.getByLabel("Load number").fill("NO-BROKER-1");
+  await page.getByLabel("Broker name").fill("Someone Unsure");
+  await expect(page.getByTestId("broker-not-linked")).toBeVisible();
+  const pickup = page.getByRole("group", { name: "Stop 1: Pickup 1" });
+  await pickup.getByLabel("Address").fill("1 A St");
+  await pickup.getByLabel("City").fill("Fresno");
+  await pickup.getByLabel("State").fill("CA");
+  const delivery = page.getByRole("group", { name: "Stop 2: Delivery 1" });
+  await delivery.getByLabel("Address").fill("2 B St");
+  await delivery.getByLabel("City").fill("Dallas");
+  await delivery.getByLabel("State").fill("TX");
+  await page.getByRole("button", { name: "Create load" }).click();
+
+  await expect(page.getByRole("heading", { name: "Load NO-BROKER-1" })).toBeVisible();
+  await page.getByRole("link", { name: "Add one" }).click();
+  await page.getByLabel("Broker name").fill("Coyote Logistics");
+  await page.getByLabel("DOT number").fill("2242");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("heading", { name: "Load NO-BROKER-1" })).toBeVisible();
+  await expect(page.getByText("DOT 2242")).toBeVisible();
 });

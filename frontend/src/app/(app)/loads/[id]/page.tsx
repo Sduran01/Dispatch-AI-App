@@ -296,6 +296,16 @@ export default function LoadDetailPage() {
               <CardTitle>Broker</CardTitle>
             </CardHeader>
             <CardContent>
+              {!load.broker && (
+                <p className="mb-3 text-sm text-muted-foreground">
+                  No broker yet.{" "}
+                  {can("loads.update") && (
+                    <Link href={`/loads/${load.id}/edit`} className="underline underline-offset-4">
+                      Add one
+                    </Link>
+                  )}
+                </p>
+              )}
               <dl className="grid grid-cols-2 gap-4">
                 <Detail label="Name">{load.broker?.name}</Detail>
                 <Detail label="MC / DOT">

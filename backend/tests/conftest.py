@@ -38,6 +38,9 @@ os.environ["COOKIE_SECURE"] = "false"  # TestClient talks plain HTTP.
 os.environ["CORS_ORIGINS"] = '["http://localhost:3000"]'
 # Tests upload real files; keep them out of the development bucket.
 os.environ["S3_BUCKET"] = TEST_S3_BUCKET
+# Never call OpenAI from tests: a deterministic fake reads rate confirmations.
+os.environ["EXTRACTION_PROVIDER"] = "fake"
+os.environ["OPENAI_API_KEY"] = ""
 
 from fastapi.testclient import TestClient  # noqa: E402
 

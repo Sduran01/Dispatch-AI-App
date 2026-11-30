@@ -144,6 +144,7 @@ export function SelectField<T extends FieldValues, TOutput = T>({
   noneLabel,
   disabled,
   onValueChange,
+  warning,
 }: {
   control: Control<T, unknown, TOutput>;
   name: Path<T>;
@@ -153,6 +154,8 @@ export function SelectField<T extends FieldValues, TOutput = T>({
   disabled?: boolean;
   /** Called after the form value changes. */
   onValueChange?: (value: string) => void;
+  /** Highlighted for review; not an error. */
+  warning?: string;
 }) {
   const id = useId();
   return (
@@ -160,7 +163,10 @@ export function SelectField<T extends FieldValues, TOutput = T>({
       control={control}
       name={name}
       render={({ field, fieldState }) => (
-        <Field data-invalid={fieldState.error ? true : undefined}>
+        <Field
+          data-invalid={fieldState.error ? true : undefined}
+          data-flagged={warning && !fieldState.error ? true : undefined}
+        >
           <FieldLabel htmlFor={id}>{label}</FieldLabel>
           <Select
             value={field.value}
@@ -170,7 +176,11 @@ export function SelectField<T extends FieldValues, TOutput = T>({
             }}
             disabled={disabled}
           >
-            <SelectTrigger id={id} className="w-full" onBlur={field.onBlur}>
+            <SelectTrigger
+              id={id}
+              className={warning && !fieldState.error ? "w-full border-amber-500 ring-3 ring-amber-200" : "w-full"}
+              onBlur={field.onBlur}
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -183,6 +193,7 @@ export function SelectField<T extends FieldValues, TOutput = T>({
             </SelectContent>
           </Select>
           {fieldState.error && <FieldError>{fieldState.error.message}</FieldError>}
+          {warning && !fieldState.error && <p className="text-sm text-amber-700">{warning}</p>}
         </Field>
       )}
     />

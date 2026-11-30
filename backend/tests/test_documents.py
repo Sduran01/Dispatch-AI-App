@@ -47,10 +47,11 @@ def upload(
     mime: str = "application/pdf",
     doc_type: str = "rate_confirmation",
     links: list[dict] | None = None,
+    filename: str = "ratecon.pdf",
     **fields,
 ):
     """Full upload; returns the finalize response."""
-    started = start(client, content, mime)
+    started = start(client, content, mime, filename=filename)
     assert started.status_code == 200, started.text
     assert put_file(started.json(), content, mime).status_code == 204
     return client.post(

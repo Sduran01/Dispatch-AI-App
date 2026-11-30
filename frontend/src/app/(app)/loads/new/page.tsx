@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/app-shell";
 import { FileDropZone, UploadStatus } from "@/components/documents/upload-ui";
 import { useDocumentUpload } from "@/components/documents/use-document-upload";
 import { ConfirmDialog } from "@/components/management";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import * as api from "@/lib/api/endpoints";
@@ -21,11 +22,33 @@ import { queries } from "@/lib/queries";
 
 const UNFINISHED = { doc_type: "rate_confirmation", unlinked: true } as const;
 
+const READING_STATUS = {
+  processing: { label: "Reading…", className: "bg-sky-100 text-sky-900" },
+  processed: { label: "Ready to review", className: "bg-emerald-100 text-emerald-900" },
+  failed: { label: "Couldn't read", className: "bg-red-100 text-red-900" },
+} as const;
+
+function ReadingStatus({ document }: { document: Document }) {
+  const status = document.extraction?.status;
+  if (!status || status === "not_started") return null;
+  const { label, className } = READING_STATUS[status];
+  return (
+    <Badge variant="secondary" className={`border-transparent ${className}`}>
+      {label}
+    </Badge>
+  );
+}
+
 /** Rate confirmations uploaded but not yet turned into a load (FR-4). */
 function UnfinishedUploads() {
   const queryClient = useQueryClient();
   const [discarding, setDiscarding] = useState<Document | null>(null);
-  const { data } = useQuery(queries.documents(UNFINISHED));
+  const { data } = useQuery({
+    ...queries.documents(UNFINISHED),
+    // Refresh while any of them is still being read.
+    refetchInterval: (query) =>
+      query.state.data?.items.some((d) => d.extraction?.status === "processing") ? 3000 : false,
+  });
   const items = data?.items ?? [];
   if (!items.length) return null;
 
@@ -52,6 +75,7 @@ function UnfinishedUploads() {
                   Uploaded {formatDateTime(document.created_at)} by {document.uploaded_by.full_name}
                 </span>
               </div>
+              <ReadingStatus document={document} />
               <Button size="sm" variant="outline" onClick={() => setDiscarding(document)}>
                 Discard
               </Button>
@@ -81,9 +105,15 @@ function UnfinishedUploads() {
 function NewLoadChoice() {
   const router = useRouter();
   const can = useCan();
-  const upload = useDocumentUpload({ docType: "rate_confirmation" }, (document) =>
-    router.push(`/loads/new/review/${document.id}`),
-  );
+  const upload = useDocumentUpload({ docType: "rate_confirmation" }, async (document) => {
+    try {
+      // Start reading in the background; the review screen shows progress.
+      await api.documents.extract(document.id);
+    } catch {
+      // Not set up or failed to start: the review screen offers manual entry.
+    }
+    router.push(`/loads/new/review/${document.id}`);
+  });
   const canUpload = can("documents.upload");
 
   return (
@@ -96,7 +126,8 @@ function NewLoadChoice() {
               <FileTextIcon className="size-5" /> Upload rate confirmation
             </CardTitle>
             <CardDescription>
-              The PDF is shown next to the load form while you review it, and attached to the load when you save.
+              It&apos;s read automatically and shown next to the filled-in form for you to check, then attached to the
+              load when you save.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">

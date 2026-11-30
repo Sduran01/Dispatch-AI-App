@@ -91,6 +91,8 @@ def to_summary(row: dict[str, Any], user: CurrentUser) -> LoadSummary:
         load_number=row["load_number"],
         status=row["status"],
         broker_name=row["broker_name"],
+        broker_mc_number=row["broker_mc_number"],
+        broker_dot_number=row["broker_dot_number"],
         equipment_type=row["equipment_type"],
         driver=_driver(row),
         truck=_truck(row),

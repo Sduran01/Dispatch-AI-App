@@ -23,12 +23,13 @@ Validation errors (`422`) also include `details`, a list of `{loc, msg, type}`.
 
 | Status | Meaning | Example codes |
 |---|---|---|
-| 400 | Request is well-formed but not acceptable | `invalid_join_code`, `driver_not_linkable`, `truck_not_assignable`, `driver_not_assignable`, `driver_inactive`, `assignment_required`, `upload_invalid`, `upload_not_found`, `link_not_allowed`, `document_not_found` |
+| 400 | Request is well-formed but not acceptable | `invalid_join_code`, `driver_not_linkable`, `truck_not_assignable`, `driver_not_assignable`, `driver_inactive`, `assignment_required`, `upload_invalid`, `upload_not_found`, `link_not_allowed`, `document_not_found`, `broker_name_required`, `extraction_not_supported` |
 | 401 | Not authenticated, or session invalid | `not_authenticated`, `invalid_credentials`, `session_expired`, `session_revoked` |
 | 403 | Authenticated but not allowed | `forbidden`, `account_pending`, `account_inactive`, `csrf_origin_rejected` |
 | 404 | Not found, or outside the caller's organization | `not_found` |
 | 409 | Conflicts with existing data | `email_taken`, `usdot_taken`, `unit_number_taken`, `truck_has_active_loads`, `driver_has_active_loads`, `invalid_status_transition`, `load_not_deletable`, `broker_identifier_conflict`, `upload_already_saved`, `link_exists` |
 | 422 | Request validation failed | `validation_error` |
+| 503 | A configured service is not available | `extraction_unavailable` |
 
 ## 2. Authentication
 
@@ -130,7 +131,7 @@ Driver responses include `user_id` (the linked account, or `null`) and `current_
 | Method | Path | Permission | Description |
 |---|---|---|---|
 | GET | `` | Authenticated (scoped) | `{items, total}`, ordered by first pickup, newest first. Filters: `status` (repeatable), `driver_id`, `truck_id`, `load_number` (exact; used for duplicate warnings), `limit` (≤ 200, default 50), `offset`. Rows include the first pickup and last delivery. |
-| POST | `` | `loads.create` (+ `loads.assign` to set a driver or truck) | Creates a `booked` load and its stops in one transaction (`201`). Optional `document_ids` (e.g. the uploaded rate confirmation) are linked to the load in the same transaction; a document the caller can't see returns `400 document_not_found`. Optional `broker {name, mc_number?, dot_number?}` is matched by MC or DOT, or created; MC and DOT of two different brokers return `409 broker_identifier_conflict`. |
+| POST | `` | `loads.create` (+ `loads.assign` to set a driver or truck) | Creates a `booked` load and its stops in one transaction (`201`). Optional `document_ids` (e.g. the uploaded rate confirmation) are linked to the load in the same transaction; a document the caller can't see returns `400 document_not_found`. Optional `broker {name?, mc_number?, dot_number?}` (at least one number) is matched by MC or DOT, or created, which needs `name` (`400 broker_name_required`); MC and DOT of two different brokers return `409 broker_identifier_conflict`. Without a broker, the load has none until one is added with PATCH. |
 | GET | `/{load_id}` | Authenticated (scoped) | The load with its stops. A driver gets `404` for loads that are not theirs. |
 | PATCH | `/{load_id}` | `loads.update` (+ `loads.assign` to change the driver or truck) | Partial update. `stops`, when present, replaces all stops. `broker: null` removes the broker. A newly assigned driver or truck must be active (`400 driver_not_assignable` / `truck_not_assignable`); a dispatched, in-transit, or delivered load cannot lose its driver or truck (`400 assignment_required`). |
 | POST | `/{load_id}/status` | `loads.update` | `{status}`. One step forward or back, cancel, or restore (see below). Disallowed moves return `409 invalid_status_transition`; moving to `dispatched` or later without a driver and truck returns `400 assignment_required`. Moving into an active status re-checks that the assigned driver and truck are active. |
@@ -170,6 +171,9 @@ Files go straight from the browser to storage (S3; RustFS locally) with presigne
 | POST | `/{id}/links` | `documents.manage` | Attach to a load, driver, or truck in the organization. Already attached: `409 link_exists`. |
 | DELETE | `/{id}/links/{link_id}` | `documents.manage` | Detach. |
 | DELETE | `/{id}` | `documents.manage`, or the uploader | Soft delete (`204`): hidden from every view, duplicate check, and (later) search. The file stays in storage. |
+| POST | `/{id}/extract` | `loads.create` + `documents.upload` | Start reading a rate confirmation in the background (`202`); poll `GET /{id}`. Calling it again retries a failed read and does nothing while a read is in progress. Other document types: `400 extraction_not_supported`. No OpenAI key configured: `503 extraction_unavailable`. |
+
+**Extraction results:** rate confirmation responses include `extraction {status, error, fields, flags}` for users with `loads.view_all` only, since `fields` contains the rate. `status` is `not_started`, `processing`, `processed`, or `failed` (a read still processing after 5 minutes reports `failed` and can be retried). `fields` has the New load form's shape with facility-local times (`"2026-12-01T08:00"`); `flags` is a list of `{field, reason}` with `reason` `missing`, `uncertain`, or `invalid`, and `field` such as `rate` or `stops.0.window_start`. Reading never creates a load (FR-4).
 
 ## 5. Deferred
 

@@ -87,12 +87,12 @@ Stops = Annotated[list[StopIn], Field(min_length=2, max_length=20), AfterValidat
 
 
 class BrokerIn(BaseModel):
-    """Matched by MC or DOT number; created if neither matches. Shared broker data
-    is never edited through a load."""
+    """Matched by MC or DOT number; created if neither matches (which needs `name`).
+    Shared broker data is never edited through a load."""
 
     model_config = ConfigDict(extra="forbid")
 
-    name: _text(200)
+    name: _text(200) | None = None
     mc_number: DigitsId | None = None
     dot_number: DigitsId | None = None
 
@@ -224,6 +224,8 @@ class LoadSummary(BaseModel):
     load_number: str
     status: LoadStatus
     broker_name: str | None
+    broker_mc_number: str | None
+    broker_dot_number: str | None
     rate: Decimal | None = Field(default=None, description=RATE_DESCRIPTION)
     equipment_type: EquipmentType | None
     driver: DriverRef | None

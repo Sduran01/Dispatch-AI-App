@@ -1,0 +1,3 @@
+# Real rate confirmations and their expected answers: never commit.
+data/*
+!data/README.md

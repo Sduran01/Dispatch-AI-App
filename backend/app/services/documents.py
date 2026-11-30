@@ -30,7 +30,13 @@ from app.core.config import Settings
 from app.core.errors import BadRequestError, ConflictError, ForbiddenError, NotFoundError
 from app.core.permissions import Permission
 from app.repositories import documents, drivers, loads, trucks
-from app.schemas.documents import DocumentCreate, DocumentUpdate, LinkTarget, UploadRequest
+from app.schemas.documents import (
+    MAX_UPLOAD_BYTES,
+    DocumentCreate,
+    DocumentUpdate,
+    LinkTarget,
+    UploadRequest,
+)
 from app.services.auth import CurrentUser
 
 Row = dict[str, Any]
@@ -38,6 +44,7 @@ Row = dict[str, Any]
 PRESIGNED_UPLOAD_TTL = timedelta(minutes=15)
 UPLOAD_TOKEN_TTL = timedelta(minutes=60)  # Finalizing may happen a while after uploading.
 PRESIGNED_DOWNLOAD_SECONDS = 300
+MAX_FILE_BYTES = MAX_UPLOAD_BYTES
 
 # Leading bytes ("magic numbers") of each accepted file type.
 _SIGNATURES = {
@@ -170,7 +177,7 @@ async def start_upload(
     }
 
 
-def _read_object(s3: BaseClient, bucket: str, key: str, max_bytes: int) -> bytes | None:
+def read_object(s3: BaseClient, bucket: str, key: str, max_bytes: int) -> bytes | None:
     try:
         response = s3.get_object(Bucket=bucket, Key=key)
     except ClientError as exc:
@@ -205,7 +212,7 @@ async def finalize_upload(
     for target in targets:
         await _check_target(conn, actor, target)
 
-    body = await run_in_threadpool(_read_object, s3, settings.s3_bucket, key, size)
+    body = await run_in_threadpool(read_object, s3, settings.s3_bucket, key, size)
     if body is None:
         raise BadRequestError("The file was not uploaded. Try again.", code="upload_not_found")
     if len(body) != size or not body.startswith(_SIGNATURES[mime]):

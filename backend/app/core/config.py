@@ -44,6 +44,13 @@ class Settings(BaseSettings):
     # a development origin.
     cors_origins: list[str] = Field(min_length=1)
 
+    # Rate confirmation extraction (OpenAI). Without an API key, extraction is off
+    # and rate confirmations are typed in manually. "fake" is for automated tests.
+    openai_api_key: SecretStr | None = None
+    extraction_model: str = "gpt-6.1-sol"
+    extraction_provider: Literal["openai", "fake"] = "openai"
+    extraction_timeout_seconds: float = 90
+
     # Auth
     jwt_secret: SecretStr = Field(min_length=32)
     access_token_ttl_minutes: int = 15

@@ -8,7 +8,7 @@ never edits a broker that already exists.
 from psycopg import AsyncConnection
 from psycopg.errors import UniqueViolation
 
-from app.core.errors import ConflictError
+from app.core.errors import BadRequestError, ConflictError
 from app.repositories import brokers
 from app.schemas.loads import BrokerIn
 
@@ -36,6 +36,11 @@ async def find_or_create(conn: AsyncConnection, data: BrokerIn) -> int:
     broker_id = await _match(conn, data)
     if broker_id is not None:
         return broker_id
+    if data.name is None:
+        raise BadRequestError(
+            "This MC/DOT number isn't a known broker yet. Enter the broker's name to add it.",
+            code="broker_name_required",
+        )
     try:
         # Savepoint: a concurrent request may create the same broker first.
         async with conn.transaction():

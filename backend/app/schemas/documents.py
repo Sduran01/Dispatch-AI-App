@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
@@ -103,6 +103,22 @@ class UploaderRef(BaseModel):
     full_name: str
 
 
+class ExtractionFlag(BaseModel):
+    field: str = Field(description="Form field, e.g. 'rate' or 'stops.0.window_start'.")
+    reason: Literal["missing", "uncertain", "invalid"]
+
+
+class Extraction(BaseModel):
+    """Automatic reading of a rate confirmation (FR-2/FR-3)."""
+
+    status: Literal["not_started", "processing", "processed", "failed"]
+    error: str | None = Field(description="Why reading failed, when status is failed.")
+    fields: dict[str, Any] | None = Field(
+        description="Values for the New load form when processed (facility-local times)."
+    )
+    flags: list[ExtractionFlag] | None = Field(description="Fields that need review.")
+
+
 class DocumentResponse(BaseModel):
     id: int
     title: str
@@ -115,6 +131,10 @@ class DocumentResponse(BaseModel):
     uploaded_by: UploaderRef
     links: list[LinkOut]
     can_delete: bool = Field(description="Whether the caller may delete this document.")
+    extraction: Extraction | None = Field(
+        default=None,
+        description="Omitted for users without loads.view_all, because it includes the rate.",
+    )
     created_at: datetime
     updated_at: datetime
 
