@@ -2,6 +2,8 @@
 
 ## Project Status
 
+The feature roadmap (MVP and later) is in [`docs/roadmap.md`](docs/roadmap.md).
+
 **Done**
 
 - Database schema for the MVP: dbmate migrations, with constraints and tenant-consistent foreign keys. See `docs/database-design.md`.
