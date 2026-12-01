@@ -9,6 +9,11 @@ import { optionalText, required } from "@/lib/validation";
 
 const orNull = (value: string) => (value === NONE ? null : value);
 const idOrNull = (value: string) => (value === NONE ? null : Number(value));
+const longText = z
+  .string()
+  .trim()
+  .max(5000, "At most 5000 characters.")
+  .transform((value) => value || null);
 
 const stopSchema = z
   .object({
@@ -82,11 +87,8 @@ export const loadSchema = z
       .transform((value) => (value ? Number(value) : null))
       .refine((value) => value === null || value <= 1_000_000, "At most 1,000,000 lbs."),
     equipment_type: z.string().transform((value) => orNull(value) as EquipmentType | null),
-    notes: z
-      .string()
-      .trim()
-      .max(5000, "At most 5000 characters.")
-      .transform((value) => value || null),
+    notes: longText,
+    driver_instructions: longText,
     driver_id: z.string().transform(idOrNull),
     truck_id: z.string().transform(idOrNull),
     stops: z
@@ -146,6 +148,7 @@ export function loadDefaults(load?: Load): LoadFormValues {
       weight_lbs: "",
       equipment_type: NONE,
       notes: "",
+      driver_instructions: "",
       driver_id: NONE,
       truck_id: NONE,
       stops: [emptyStop("pickup"), emptyStop("delivery")],
@@ -164,6 +167,7 @@ export function loadDefaults(load?: Load): LoadFormValues {
     weight_lbs: load.weight_lbs?.toString() ?? "",
     equipment_type: load.equipment_type ?? NONE,
     notes: load.notes ?? "",
+    driver_instructions: load.driver_instructions ?? "",
     driver_id: load.driver ? String(load.driver.id) : NONE,
     truck_id: load.truck ? String(load.truck.id) : NONE,
     stops: load.stops.map((stop) => ({

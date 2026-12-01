@@ -128,3 +128,10 @@ export async function finishUpload(
     links: options.links ?? [],
   });
 }
+
+/** The driver a load is assigned to, whom its documents can be shared with. */
+export type ShareTarget = { driverId: number; name: string };
+
+/** Drivers never see rate confirmations, so they can't be shared with them
+ * (backend: DISPATCHER_ONLY_DOC_TYPES). */
+export const isShareable = (docType: DocType) => docType !== "rate_confirmation";

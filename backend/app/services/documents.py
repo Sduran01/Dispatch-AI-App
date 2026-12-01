@@ -8,10 +8,11 @@ Upload flow:
    computes its SHA-256, and records the document and its links in one transaction.
 
 Data scope: users with documents.view_all see every document in the organization.
-Others see documents they uploaded and documents linked to their own driver record
-or to loads assigned to it. Users with documents.manage may link documents to any
-load, driver, or truck in the organization; others only to their own loads and
-driver record.
+Others (drivers) see documents they uploaded and documents shared with them, that is
+linked to their own driver record, but never rate confirmations, which they also
+cannot upload (see repositories/documents.py VISIBLE). Users with documents.manage
+may link documents to any load, driver, or truck in the organization; others only to
+their own loads and driver record.
 """
 
 import hashlib
@@ -28,7 +29,7 @@ from psycopg.errors import UniqueViolation
 from app.core import security
 from app.core.config import Settings
 from app.core.errors import BadRequestError, ConflictError, ForbiddenError, NotFoundError
-from app.core.permissions import Permission
+from app.core.permissions import DISPATCHER_ONLY_DOC_TYPES, Permission
 from app.repositories import documents, drivers, loads, trucks
 from app.schemas.documents import (
     MAX_UPLOAD_BYTES,
@@ -197,6 +198,11 @@ async def finalize_upload(
     data: DocumentCreate,
 ) -> Row:
     _require(actor, Permission.DOCUMENTS_UPLOAD)
+    if (
+        data.doc_type in DISPATCHER_ONLY_DOC_TYPES
+        and Permission.DOCUMENTS_VIEW_ALL not in actor.permissions
+    ):
+        raise ForbiddenError("Only dispatchers can upload this type of document.")
     claims = security.decode_upload_token(data.upload_token, settings)
     if (
         claims is None

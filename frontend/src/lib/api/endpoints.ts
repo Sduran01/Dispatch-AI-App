@@ -93,6 +93,9 @@ export const loads = {
   create: (body: LoadCreate) => request<Load>("/api/loads", { method: "POST", body }),
   update: (id: number, body: LoadUpdate) =>
     request<Load>(`/api/loads/${id}`, { method: "PATCH", body }),
+  /** The assigned driver's own notes (only that driver may write them). */
+  setDriverNotes: (id: number, driverNotes: string | null) =>
+    request<Load>(`/api/loads/${id}/driver-notes`, { method: "PATCH", body: { driver_notes: driverNotes } }),
   setStatus: (id: number, status: LoadStatus) =>
     request<Load>(`/api/loads/${id}/status`, { method: "POST", body: { status } }),
   remove: (id: number) => request<void>(`/api/loads/${id}`, { method: "DELETE" }),

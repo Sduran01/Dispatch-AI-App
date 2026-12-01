@@ -172,15 +172,18 @@ async def search_loads(
     organization_id: int,
     *,
     driver_user: int | None,
+    internal: bool,
     query: str,
     words: list[str],
     limit: int,
 ) -> list[Row]:
     """Loads with every word in the load number, broker, commodity, notes, stops,
     driver, or truck. Exact load numbers first, then ones ending with the query
-    ("L-4821" for 4821), then ones starting with it, then the most recently updated."""
+    ("L-4821" for 4821), then ones starting with it, then the most recently updated.
+    Internal notes are searched only when `internal` (dispatchers), never for drivers."""
     haystack = """concat_ws(' ', l.load_number, b.name, b.mc_number, b.dot_number,
-        l.broker_contact_name, l.commodity, l.notes, replace(l.equipment_type, '_', ' '),
+        l.broker_contact_name, l.commodity, CASE WHEN %(internal)s THEN l.notes END,
+        l.driver_instructions, l.driver_notes, replace(l.equipment_type, '_', ' '),
         replace(l.status, '_', ' '), d.full_name, t.unit_number,
         (SELECT string_agg(concat_ws(' ', s.facility_name, s.address, s.city, s.state,
                                      s.zip, s.reference), ' ')
@@ -211,6 +214,7 @@ async def search_loads(
         {
             "org": organization_id,
             "driver_user": driver_user,
+            "internal": internal,
             "patterns": like_patterns(words),
             "query": query,
             "prefix": like_patterns([query])[0][1:],

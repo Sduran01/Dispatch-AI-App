@@ -17,7 +17,7 @@ import {
 import * as api from "@/lib/api/endpoints";
 import type { DocType, Document, DocumentFilters, LinkTarget } from "@/lib/api/types";
 import { useCan } from "@/lib/auth";
-import { DOC_TYPE_LABELS, formatBytes } from "@/lib/documents";
+import { DOC_TYPE_LABELS, formatBytes, isShareable, type ShareTarget } from "@/lib/documents";
 import { formatDateTime } from "@/lib/labels";
 import { queries } from "@/lib/queries";
 
@@ -100,6 +100,7 @@ export function DocumentsPanel({
   docTypes,
   emptyText = "No documents yet.",
   canUpload = true,
+  shareWith,
 }: {
   filters: DocumentFilters;
   target: LinkTarget | null;
@@ -107,6 +108,8 @@ export function DocumentsPanel({
   docTypes: DocType[];
   emptyText?: string;
   canUpload?: boolean;
+  /** On a load with a driver: dispatchers can share its documents with them. */
+  shareWith?: ShareTarget;
 }) {
   const can = useCan();
   const queryClient = useQueryClient();
@@ -139,9 +142,33 @@ export function DocumentsPanel({
     await queryClient.invalidateQueries({ queryKey: ["documents"] });
   }
 
+  /** Share with the load's driver (an extra link to their record), or stop sharing. */
+  async function toggleShare(document: Document, share: ShareTarget) {
+    const shared = document.links.find((link) => link.driver_id === share.driverId);
+    try {
+      if (shared) {
+        await api.documents.removeLink(document.id, shared.id);
+        toast.success(`${share.name} can no longer see ${document.title}.`);
+      } else {
+        await api.documents.addLink(document.id, { driver_id: share.driverId });
+        toast.success(`Shared with ${share.name}. They can now view and download ${document.title}.`);
+      }
+    } catch (error) {
+      toast.error(errorMessage(error));
+    }
+    await queryClient.invalidateQueries({ queryKey: ["documents"] });
+  }
+
   function menuFor(document: Document) {
     const items: { label: string; onSelect: () => void; destructive?: boolean }[] = [];
     if (can("documents.manage")) items.push({ label: "Manage", onSelect: () => setManaging(document.id) });
+    if (shareWith && can("documents.manage") && isShareable(document.doc_type)) {
+      const shared = document.links.some((link) => link.driver_id === shareWith.driverId);
+      items.push({
+        label: shared ? `Stop sharing with ${shareWith.name}` : `Share with ${shareWith.name}`,
+        onSelect: () => toggleShare(document, shareWith),
+      });
+    }
     // can_delete: documents.manage, or the uploader. It also allows detaching.
     if (onDocumentsPage && document.can_delete) {
       items.push({ label: "Delete", destructive: true, onSelect: () => setPending({ kind: "delete", document }) });
@@ -159,10 +186,15 @@ export function DocumentsPanel({
   return (
     <div className="flex flex-col gap-2">
       {canUpload && can("documents.upload") && (
-        <div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <Button variant="outline" size="sm" onClick={() => setUploading(true)}>
             <UploadIcon /> Upload
           </Button>
+          {shareWith && can("documents.manage") && (
+            <span className="text-xs text-muted-foreground">
+              {shareWith.name} sees only what they upload and what you share. Rate confirmations are never shared.
+            </span>
+          )}
         </div>
       )}
       {isPending ? (
@@ -195,6 +227,7 @@ export function DocumentsPanel({
         targetLabel={targetLabel}
         docTypes={docTypes}
         canAttach={onDocumentsPage && can("documents.manage")}
+        shareWith={can("documents.manage") ? shareWith : undefined}
       />
       {/* Attaching to other records is done from the Documents page only. */}
       <DocumentDialog

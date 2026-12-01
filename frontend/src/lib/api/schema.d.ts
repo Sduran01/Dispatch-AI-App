@@ -448,6 +448,27 @@ export interface paths {
         patch: operations["update_load_api_loads__load_id__patch"];
         trace?: never;
     };
+    "/api/loads/{load_id}/driver-notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Driver Notes
+         * @description The assigned driver's own notes on the load (only that driver may write them;
+         *     dispatchers read them). Others: 403, or 404 outside the caller's scope.
+         */
+        patch: operations["update_driver_notes_api_loads__load_id__driver_notes_patch"];
+        trace?: never;
+    };
     "/api/loads/{load_id}/status": {
         parameters: {
             query?: never;
@@ -913,6 +934,14 @@ export interface components {
             /** Items */
             items: components["schemas"]["DriverHit"][];
         };
+        /** DriverNotesUpdate */
+        DriverNotesUpdate: {
+            /**
+             * Driver Notes
+             * @description null or empty clears them.
+             */
+            driver_notes: string | null;
+        };
         /** DriverRef */
         DriverRef: {
             /** Full Name */
@@ -1079,11 +1108,19 @@ export interface components {
             document_ids: number[];
             /** Driver Id */
             driver_id?: number | null;
+            /**
+             * Driver Instructions
+             * @description Instructions for the assigned driver, who can read them.
+             */
+            driver_instructions?: string | null;
             /** Equipment Type */
             equipment_type?: ("dry_van" | "reefer" | "flatbed" | "step_deck" | "power_only" | "box_truck" | "hotshot" | "other") | null;
             /** Load Number */
             load_number: string;
-            /** Notes */
+            /**
+             * Notes
+             * @description Internal notes for dispatchers. Never shown to drivers.
+             */
             notes?: string | null;
             /** Rate */
             rate?: number | string | null;
@@ -1149,14 +1186,24 @@ export interface components {
              */
             created_at: string;
             driver: components["schemas"]["DriverRef"] | null;
+            /** Driver Instructions */
+            driver_instructions: string | null;
+            /**
+             * Driver Notes
+             * @description Written by the assigned driver.
+             */
+            driver_notes: string | null;
             /** Equipment Type */
             equipment_type: ("dry_van" | "reefer" | "flatbed" | "step_deck" | "power_only" | "box_truck" | "hotshot" | "other") | null;
             /** Id */
             id: number;
             /** Load Number */
             load_number: string;
-            /** Notes */
-            notes: string | null;
+            /**
+             * Notes
+             * @description Internal notes. Omitted for users who only see their own loads (drivers).
+             */
+            notes?: string | null;
             /**
              * Rate
              * @description Omitted for users who only see their own loads (drivers).
@@ -1229,11 +1276,19 @@ export interface components {
             commodity?: string | null;
             /** Driver Id */
             driver_id?: number | null;
+            /**
+             * Driver Instructions
+             * @description Instructions for the assigned driver, who can read them.
+             */
+            driver_instructions?: string | null;
             /** Equipment Type */
             equipment_type?: ("dry_van" | "reefer" | "flatbed" | "step_deck" | "power_only" | "box_truck" | "hotshot" | "other") | null;
             /** Load Number */
             load_number?: string | null;
-            /** Notes */
+            /**
+             * Notes
+             * @description Internal notes for dispatchers. Never shown to drivers.
+             */
             notes?: string | null;
             /** Rate */
             rate?: number | string | null;
@@ -2586,6 +2641,43 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["LoadUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoadResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_driver_notes_api_loads__load_id__driver_notes_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                load_id: number;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DriverNotesUpdate"];
             };
         };
         responses: {

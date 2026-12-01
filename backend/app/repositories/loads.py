@@ -18,6 +18,8 @@ _UPDATABLE = frozenset(
         "weight_lbs",
         "equipment_type",
         "notes",
+        "driver_instructions",
+        "driver_notes",
         "driver_id",
         "truck_id",
     }
@@ -40,7 +42,8 @@ _STOP_COLUMNS = (
 # driver record (driver data scope).
 _DETAIL = """
     SELECT l.id, l.organization_id, l.load_number, l.status, l.rate, l.commodity,
-           l.weight_lbs, l.equipment_type, l.notes, l.broker_contact_name,
+           l.weight_lbs, l.equipment_type, l.notes, l.driver_instructions, l.driver_notes,
+           l.broker_contact_name,
            l.broker_contact_phone, l.broker_contact_email, l.driver_id, l.truck_id,
            l.created_at, l.updated_at,
            b.id AS broker_id, b.name AS broker_name, b.mc_number AS broker_mc_number,

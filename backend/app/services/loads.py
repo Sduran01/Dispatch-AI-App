@@ -17,6 +17,7 @@ from psycopg import AsyncConnection
 
 from app.core.errors import BadRequestError, ConflictError, ForbiddenError, NotFoundError
 from app.core.permissions import Permission
+from app.repositories import documents as documents_repo
 from app.repositories import drivers, loads, trucks
 from app.schemas.loads import LoadCreate, LoadUpdate
 from app.services import brokers, documents
@@ -153,6 +154,19 @@ async def update_load(
         await loads.update(conn, actor.organization_id, load_id, fields)
     if data.stops is not None:
         await loads.replace_stops(conn, load_id, [stop.model_dump() for stop in data.stops])
+    return await get_load(conn, actor, load_id)
+
+
+async def update_driver_notes(
+    conn: AsyncConnection, actor: CurrentUser, load_id: int, text: str | None
+) -> Row:
+    """Driver notes are written only by the driver the load is assigned to."""
+    await get_load(conn, actor, load_id)  # 404 outside the caller's scope.
+    current = await loads.lock(conn, actor.organization_id, load_id)
+    own_driver = await documents_repo.own_driver_id(conn, actor.organization_id, actor.id)
+    if current is None or own_driver is None or current["driver_id"] != own_driver:
+        raise ForbiddenError("Only the driver assigned to this load can write driver notes.")
+    await loads.update(conn, actor.organization_id, load_id, {"driver_notes": text or None})
     return await get_load(conn, actor, load_id)
 
 

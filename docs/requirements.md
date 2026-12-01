@@ -92,17 +92,30 @@ Access is role-based. Users are assigned roles, roles grant permissions, and eve
 
 - **Data scope:**
   - **Dispatcher:** Operational data within their organization, excluding other users' private agent conversations.
-  - **Driver:** Only data associated with them, including loads assigned to them, their own driver record, documents linked to those records, and documents they uploaded within their organization.
+  - **Driver:** Only data associated with them: loads assigned to them (see Loads), their own driver record, the documents described under Documents, and nothing else in their organization.
 
-- **Loads:** Only users with dispatcher permissions can create loads. Drivers see the loads assigned to them, read-only and without the rate.
+- **Loads:** Only users with dispatcher permissions can create loads. Drivers see the loads assigned to them, read-only (except their driver notes), without the rate and without internal notes. Load notes are split by audience:
+
+  | Note type | Dispatcher | Assigned driver |
+  |---|---|---|
+  | Internal notes | Read/write | No access |
+  | Driver instructions | Read/write | Read only |
+  | Driver notes | Read | Read/write |
+
+  Internal notes are never returned to, searched by, or retrieved for driver-only accounts. Driver notes belong to the load, so after a reassignment the new driver sees them.
 
 - **Brokers:** No dedicated management interface in the MVP. Brokers are created or matched by MC or DOT number when a load is entered or a rate confirmation is processed, and every broker record must have at least one of them. They are accessible through authorized loads that reference them. Broker records are shared across organizations. A load's broker is optional (see 10).
 
-- **Documents:** Dispatchers can manage documents within their organization. Drivers can access documents within their authorized data scope, upload documents (such as BOLs, PODs, and lumper receipts) to loads assigned to them and to their own driver record (such as their CDL), and delete documents they uploaded. Folder management is outside the current MVP.
+- **Documents:** Dispatchers can manage documents within their organization. Drivers upload documents (such as BOLs, PODs, and lumper receipts) to loads assigned to them and to their own driver record (such as their CDL), and delete documents they uploaded. Folder management is outside the current MVP.
+  - **Driver document access:** a driver can view a document only if they uploaded it themselves, or a dispatcher shared it with them by linking it to their driver record.
+  - **Exception:** rate confirmations (they show the rate) are always dispatcher-only, however they are linked, and drivers cannot upload them.
+  - Being assigned to a load or truck does not grant access to the documents linked to that load or truck. Everything else is dispatcher-only until shared.
+  - **Sharing:** on a load with an assigned driver, the dispatcher chooses Share with driver (when uploading, or later from the document's menu), which adds a link to the driver's record; the document is not uploaded twice. Stop sharing removes that link. Sharing is with the person: if the load is reassigned, the first driver keeps what was shared with them and the new driver sees it only once shared.
+  - The same rule applies to listing, viewing, and downloading documents, to their attachments, to full-text and semantic search, and to agent retrieval.
 
 - **Conversations:** Agent conversations are private to the user who created them.
 
-- **Agent:** The agent operates with the requesting user's permissions and data scope. Search and retrieval enforce the same access restrictions before results are ranked.
+- **Agent:** The agent operates with the requesting user's permissions and data scope. Search and retrieval enforce the same access restrictions before results are ranked, using the same visibility rules as the API (one shared definition), so rates, internal notes, and dispatcher-only documents never reach a driver through search or the agent.
 
 - **Organizations:** Organization-owned data must be isolated from other organizations. Ownership is determined either directly through `organization_id` or indirectly through parent relationships. Shared entities, such as brokers and role definitions, are not organization-owned. The MVP supports one dispatcher per organization, while the schema supports multiple users per organization.
 

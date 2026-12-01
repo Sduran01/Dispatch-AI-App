@@ -455,3 +455,62 @@ def test_other_organization_cannot_see_or_use_loads(
 
 def test_requires_authentication(client: TestClient) -> None:
     assert client.get("/api/loads").status_code == 401
+
+
+# --- Notes by audience ------------------------------------------------------------------
+
+
+def test_notes_by_audience(make_client: Callable[[], TestClient], dispatcher: TestClient) -> None:
+    driver, driver_id = approved_driver(make_client, dispatcher)
+    load = create_load(
+        dispatcher,
+        driver_id=driver_id,
+        notes="Broker pays slow; push for quick pay",
+        driver_instructions="Call the receiver one hour out",
+    )
+    assert load["notes"] == "Broker pays slow; push for quick pay"
+    assert load["driver_instructions"] == "Call the receiver one hour out"
+    assert load["driver_notes"] is None
+
+    # Drivers never get internal notes; they read the instructions.
+    seen = driver.get(f"/api/loads/{load['id']}").json()
+    assert "notes" not in seen
+    assert seen["driver_instructions"] == "Call the receiver one hour out"
+
+    # The assigned driver writes driver notes; the dispatcher reads them.
+    written = driver.patch(
+        f"/api/loads/{load['id']}/driver-notes", json={"driver_notes": "  Dock 4, ask for Sam "}
+    )
+    assert written.status_code == 200, written.text
+    assert written.json()["driver_notes"] == "Dock 4, ask for Sam"
+    assert "notes" not in written.json()
+    assert (
+        dispatcher.get(f"/api/loads/{load['id']}").json()["driver_notes"] == "Dock 4, ask for Sam"
+    )
+
+    # Drivers can't write instructions or internal notes; dispatchers can't write driver notes.
+    for field in ("notes", "driver_instructions"):
+        assert driver.patch(f"/api/loads/{load['id']}", json={field: "x"}).status_code == 403
+    response = dispatcher.patch(f"/api/loads/{load['id']}/driver-notes", json={"driver_notes": "x"})
+    assert response.status_code == 403
+    assert (
+        dispatcher.patch(f"/api/loads/{load['id']}", json={"driver_notes": "x"}).status_code == 422
+    )  # Not a field of the load form.
+
+    # Clearing.
+    cleared = driver.patch(f"/api/loads/{load['id']}/driver-notes", json={"driver_notes": ""})
+    assert cleared.json()["driver_notes"] is None
+
+
+def test_only_the_assigned_driver_writes_driver_notes(
+    make_client: Callable[[], TestClient], dispatcher: TestClient
+) -> None:
+    driver, driver_id = approved_driver(make_client, dispatcher)
+    other = create_load(dispatcher, load_number="OTHER")
+    response = driver.patch(f"/api/loads/{other['id']}/driver-notes", json={"driver_notes": "x"})
+    assert response.status_code == 404  # Not their load: not even visible.
+
+    mine = create_load(dispatcher, driver_id=driver_id)
+    dispatcher.patch(f"/api/loads/{mine['id']}", json={"driver_id": None})
+    response = driver.patch(f"/api/loads/{mine['id']}/driver-notes", json={"driver_notes": "x"})
+    assert response.status_code == 404  # Unassigned: no longer theirs.

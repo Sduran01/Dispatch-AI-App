@@ -5,12 +5,13 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { DocType, LinkTarget } from "@/lib/api/types";
-import { DOC_TYPE_LABELS } from "@/lib/documents";
+import { DOC_TYPE_LABELS, isShareable, type ShareTarget } from "@/lib/documents";
 
 import { RecordPicker, recordKey, toTarget, type PickedRecord } from "./record-picker";
 import { LinkTag } from "./tags";
@@ -67,6 +68,7 @@ export function UploadDialog({
   targetLabel,
   docTypes,
   canAttach = false,
+  shareWith,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -74,18 +76,26 @@ export function UploadDialog({
   targetLabel?: string;
   docTypes: DocType[];
   canAttach?: boolean;
+  /** Offer to share the upload with the load's driver (links it to their record too). */
+  shareWith?: ShareTarget;
 }) {
   const typeId = useId();
   const titleId = useId();
   const [docType, setDocType] = useState<DocType>(docTypes[0]);
   const [title, setTitle] = useState("");
   const [records, setRecords] = useState<PickedRecord[]>([]);
-  const links = target ? [target] : records.map(toTarget);
+  const [share, setShare] = useState(false);
+  const sharing = Boolean(shareWith && share && isShareable(docType));
+  const links = target
+    ? [target, ...(sharing && shareWith ? [{ driver_id: shareWith.driverId }] : [])]
+    : records.map(toTarget);
   const upload = useDocumentUpload({ docType, title: title.trim(), links }, (document) => {
     const where = !target && document.links.length ? ` and attached to ${document.links.map((link) => link.label).join(", ")}` : "";
-    toast.success(`${document.title} uploaded${where}.`);
+    const shared = sharing && shareWith ? ` and shared with ${shareWith.name}` : "";
+    toast.success(`${document.title} uploaded${where}${shared}.`);
     setTitle("");
     setRecords([]);
+    setShare(false);
     onOpenChange(false);
   });
 
@@ -94,6 +104,7 @@ export function UploadDialog({
     if (!next) {
       upload.reset();
       setRecords([]);
+      setShare(false);
     }
     onOpenChange(next);
   }
@@ -156,6 +167,24 @@ export function UploadDialog({
                 disabled={upload.busy || records.length >= 20}
               />
             </section>
+          )}
+          {shareWith && (
+            <label className="flex items-start gap-2.5 rounded-lg border p-3 text-sm has-disabled:opacity-60">
+              <Checkbox
+                checked={sharing}
+                onCheckedChange={(checked) => setShare(checked === true)}
+                disabled={upload.busy || !isShareable(docType)}
+                className="mt-0.5"
+              />
+              <span className="flex flex-col gap-0.5">
+                <span className="font-medium">Share with {shareWith.name}</span>
+                <span className="text-muted-foreground">
+                  {isShareable(docType)
+                    ? "They can view and download it. Otherwise only dispatchers see it."
+                    : "Rate confirmations show the rate, so drivers never see them."}
+                </span>
+              </span>
+            </label>
           )}
           {upload.state.step === "idle" ? (
             <FileDropZone onFile={upload.start} />

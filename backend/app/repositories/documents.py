@@ -3,31 +3,44 @@ from typing import Any
 from psycopg import AsyncConnection, sql
 from psycopg.types.json import Jsonb
 
+from app.core.permissions import DISPATCHER_ONLY_DOC_TYPES
 from app.repositories.common import set_clause
 
 Row = dict[str, Any]
 
 _UPDATABLE = frozenset({"title", "doc_type"})
 
-# Documents a user may see when limited to the driver data scope (%(scope_user)s
-# not NULL): ones they uploaded, and ones linked to their own driver record or to
-# a load assigned to it. Soft-deleted documents are always excluded.
-VISIBLE = """
+_DISPATCHER_ONLY = ", ".join(f"'{doc_type}'" for doc_type in sorted(DISPATCHER_ONLY_DOC_TYPES))
+
+# The one definition of which documents a user may see (requirements §6, Documents).
+# Every document query uses it: lists, detail, file downloads, duplicate checks,
+# title, full-text, and semantic search, and (later) agent retrieval.
+#
+# In the driver data scope (%(scope_user)s not NULL) a user sees documents they
+# uploaded and documents a dispatcher shared with them by linking them to their own
+# driver record, never dispatcher-only types (rate confirmations). Being assigned to
+# a load or truck does not grant access to its documents. Soft-deleted documents are
+# always excluded.
+VISIBLE = f"""
     d.organization_id = %(org)s
     AND d.deleted_at IS NULL
     AND (
         %(scope_user)s::bigint IS NULL
-        OR d.uploaded_by = %(scope_user)s
-        OR EXISTS (
-            SELECT 1
-            FROM document_links dl
-            JOIN drivers me ON me.organization_id = dl.organization_id
-                           AND me.user_id = %(scope_user)s
-            LEFT JOIN loads lo ON lo.organization_id = dl.organization_id AND lo.id = dl.load_id
-            WHERE dl.document_id = d.id AND (dl.driver_id = me.id OR lo.driver_id = me.id)
+        OR (
+            d.doc_type NOT IN ({_DISPATCHER_ONLY})
+            AND (
+                d.uploaded_by = %(scope_user)s
+                OR EXISTS (
+                    SELECT 1
+                    FROM document_links dl
+                    JOIN drivers me ON me.organization_id = dl.organization_id
+                                   AND me.id = dl.driver_id
+                    WHERE dl.document_id = d.id AND me.user_id = %(scope_user)s
+                )
+            )
         )
     )
-"""
+"""  # noqa: S608 - fixed literals from DISPATCHER_ONLY_DOC_TYPES
 
 # A read still "processing" after this long is treated as failed (e.g. the server
 # restarted mid-read) and can be started again.

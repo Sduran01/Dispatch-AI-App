@@ -324,19 +324,57 @@ def test_driver_finds_only_their_own_loads_and_documents(
     driver, driver_id = approved_driver(make_client, dispatcher)
     mine = create_load(dispatcher, load_number="5001", driver_id=driver_id)
     create_load(dispatcher, load_number="5002")
-    own_doc = uploaded(dispatcher, content=BOL, doc_type="bol", links=[{"load_id": mine["id"]}])
+    me = {"driver_id": driver_id}
+    shared = uploaded(dispatcher, content=BOL, doc_type="bol", links=[{"load_id": mine["id"]}, me])
+    own = uploaded(
+        driver,
+        content=text_pdf("Lumper receipt for frozen strawberries, paid in cash at the dock"),
+        doc_type="lumper_receipt",
+    )
+    # Not shared with the driver, or dispatcher-only: never found, by any method.
     uploaded(
         dispatcher,
-        content=text_pdf("Invoice for frozen strawberries delivered to Dallas Cold Storage"),
-        doc_type="invoice",
+        content=text_pdf("Delivery appointment for frozen strawberries at Dallas Cold Storage"),
+        doc_type="bol",
+        links=[{"load_id": mine["id"]}],
+        title="Strawberries appointment",
+    )
+    uploaded(
+        dispatcher,
+        content=text_pdf("Rate confirmation: frozen strawberries, carrier pay 2,450 USD"),
+        links=[{"load_id": mine["id"]}, me],
+        title="Strawberries rate con",
     )
 
-    result = search(driver, "500")
-    assert ids(result["loads"]) == [mine["id"]]
-    assert ids(search(driver, "strawberries")["documents"]) == [own_doc["id"]]
+    assert ids(search(driver, "500")["loads"]) == [mine["id"]]
+    expected = {shared["id"], own["id"]}
+    for query in ("strawberries", "strawberries frozen sunflower", "2,450 carrier pay"):
+        found = set(ids(search(driver, query)["documents"]))
+        assert found <= expected, query  # By title, by text, or by meaning.
+    assert set(ids(search(driver, "strawberries")["documents"])) == expected
+    assert search(dispatcher, "2,450 carrier pay")["documents"]["items"]  # It exists.
     # Drivers and trucks are only searched with the permission to manage them.
     assert search(driver, "drew")["drivers"]["items"] == []
     assert search(driver, "101")["trucks"]["items"] == []
+
+
+def test_internal_notes_are_never_searched_for_drivers(
+    make_client: Callable[[], TestClient], dispatcher: TestClient
+) -> None:
+    driver, driver_id = approved_driver(make_client, dispatcher)
+    load = create_load(
+        dispatcher,
+        driver_id=driver_id,
+        notes="Broker owes detention, push back",
+        driver_instructions="Call receiver one hour out",
+    )
+    driver.patch(f"/api/loads/{load['id']}/driver-notes", json={"driver_notes": "Dock 4"})
+
+    assert ids(search(dispatcher, "detention")["loads"]) == [load["id"]]
+    assert search(driver, "detention")["loads"]["items"] == []
+    for query in ("receiver hour", "dock 4"):
+        assert ids(search(driver, query)["loads"]) == [load["id"]]
+        assert ids(search(dispatcher, query)["loads"]) == [load["id"]]
 
 
 def test_other_organizations_are_never_found(

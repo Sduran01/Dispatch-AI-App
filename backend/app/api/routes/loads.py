@@ -10,6 +10,7 @@ from app.api.deps import CurrentUserDep, DbConn
 from app.schemas.drivers import TruckSummary
 from app.schemas.loads import (
     BrokerOut,
+    DriverNotesUpdate,
     DriverRef,
     LoadCreate,
     LoadPage,
@@ -44,6 +45,11 @@ def _rate(row: dict[str, Any], user: CurrentUser) -> dict[str, Any]:
     return {"rate": row["rate"]} if loads.sees_all(user) else {}
 
 
+def _internal_notes(row: dict[str, Any], user: CurrentUser) -> dict[str, Any]:
+    # Internal notes are dispatcher-only, like the rate.
+    return {"notes": row["notes"]} if loads.sees_all(user) else {}
+
+
 def to_response(row: dict[str, Any], user: CurrentUser) -> LoadResponse:
     broker = None
     if row["broker_id"] is not None:
@@ -64,13 +70,15 @@ def to_response(row: dict[str, Any], user: CurrentUser) -> LoadResponse:
         commodity=row["commodity"],
         weight_lbs=row["weight_lbs"],
         equipment_type=row["equipment_type"],
-        notes=row["notes"],
+        driver_instructions=row["driver_instructions"],
+        driver_notes=row["driver_notes"],
         driver=_driver(row),
         truck=_truck(row),
         stops=[StopOut(**stop) for stop in row["stops"]],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
         **_rate(row, user),
+        **_internal_notes(row, user),
     )
 
 
@@ -158,6 +166,19 @@ async def update_load(
     """Partial update (loads.update; loads.assign to change the driver or truck).
     `stops`, when present, replaces all stops. `broker: null` removes the broker."""
     return to_response(await loads.update_load(conn, user, load_id, body), user)
+
+
+@router.patch(
+    "/{load_id}/driver-notes", response_model=LoadResponse, response_model_exclude_unset=True
+)
+async def update_driver_notes(
+    load_id: int, body: DriverNotesUpdate, user: CurrentUserDep, conn: DbConn
+) -> LoadResponse:
+    """The assigned driver's own notes on the load (only that driver may write them;
+    dispatchers read them). Others: 403, or 404 outside the caller's scope."""
+    return to_response(
+        await loads.update_driver_notes(conn, user, load_id, body.driver_notes), user
+    )
 
 
 @router.post("/{load_id}/status", response_model=LoadResponse, response_model_exclude_unset=True)

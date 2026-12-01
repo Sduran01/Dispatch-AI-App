@@ -23,7 +23,7 @@ from app.repositories import search
 from app.search.providers import Embedder
 from app.services.auth import CurrentUser
 from app.services.documents import scope_user, with_links
-from app.services.loads import driver_scope
+from app.services.loads import driver_scope, sees_all
 
 logger = logging.getLogger(__name__)
 
@@ -201,6 +201,7 @@ async def search_all(
         conn,
         org,
         driver_user=driver_scope(actor),
+        internal=sees_all(actor),
         query=query,
         words=words,
         limit=limit + 1,

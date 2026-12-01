@@ -306,20 +306,33 @@ def test_driver_scope(make_client: Callable[[], TestClient], dispatcher: TestCli
     truck = dispatcher.post("/api/trucks", json={"unit_number": "7"}).json()
     mine = create_load(dispatcher, driver_id=driver_id, truck_id=truck["id"])
     other = create_load(dispatcher, load_number="OTHER")
+    me = {"driver_id": driver_id}
 
-    on_my_load = uploaded(dispatcher, links=[{"load_id": mine["id"]}, {"load_id": other["id"]}])
-    on_other_load = uploaded(dispatcher, links=[{"load_id": other["id"]}])
+    # Shared: the dispatcher linked it to the driver's record (as well as to loads).
+    shared = uploaded(
+        dispatcher,
+        doc_type="bol",
+        links=[{"load_id": mine["id"]}, {"load_id": other["id"]}, me],
+    )
+    # Not shared: on the driver's load, or on their truck, but not linked to them.
+    on_my_load = uploaded(dispatcher, doc_type="bol", links=[{"load_id": mine["id"]}])
+    on_my_truck = uploaded(dispatcher, doc_type="registration", links=[{"truck_id": truck["id"]}])
     org_level = uploaded(dispatcher, doc_type="w9")
+    # Rate confirmations stay dispatcher-only even when linked to the driver.
+    rate_con = uploaded(dispatcher, links=[{"load_id": mine["id"]}, me])
 
-    # Driver uploads to their own load and their own record.
+    # The driver's own uploads, of any type, to their load and record.
     pod = uploaded(
         driver, doc_type="pod", content=PNG, mime="image/png", links=[{"load_id": mine["id"]}]
     )
-    cdl = uploaded(driver, doc_type="cdl", links=[{"driver_id": driver_id}])
+    cdl = uploaded(driver, doc_type="cdl", links=[me])
+    receipt = uploaded(driver, doc_type="other")
 
     visible = {d["id"] for d in driver.get("/api/documents").json()["items"]}
-    assert visible == {on_my_load["id"], pod["id"], cdl["id"]}
-    for hidden in (on_other_load, org_level):
+    assert visible == {shared["id"], pod["id"], cdl["id"], receipt["id"]}
+    on_load = driver.get("/api/documents", params={"load_id": mine["id"]}).json()["items"]
+    assert {d["id"] for d in on_load} == {shared["id"], pod["id"]}
+    for hidden in (on_my_load, on_my_truck, org_level, rate_con):
         assert driver.get(f"/api/documents/{hidden['id']}").status_code == 404
         assert (
             driver.get(f"/api/documents/{hidden['id']}/file", follow_redirects=False).status_code
@@ -327,9 +340,13 @@ def test_driver_scope(make_client: Callable[[], TestClient], dispatcher: TestCli
         )
     # Links to other loads are not revealed.
     labels = [
-        link["label"] for link in driver.get(f"/api/documents/{on_my_load['id']}").json()["links"]
+        link["label"] for link in driver.get(f"/api/documents/{shared['id']}").json()["links"]
     ]
-    assert labels == ["Load 48213"]
+    assert labels == ["Load 48213", "Drew Driver"]
+
+    # Drivers can't upload rate confirmations.
+    response = upload(driver, links=[{"load_id": mine["id"]}])
+    assert response.status_code == 403
 
     # Drivers can't attach to other loads, other drivers, or trucks.
     for target in (
@@ -337,13 +354,13 @@ def test_driver_scope(make_client: Callable[[], TestClient], dispatcher: TestCli
         {"truck_id": truck["id"]},
         {"driver_id": driver_id + 100},
     ):
-        response = upload(driver, links=[target])
+        response = upload(driver, doc_type="bol", links=[target])
         assert response.status_code == 400, target
         assert error_code(response) == "link_not_allowed"
 
     # Drivers delete only their own uploads and can't manage documents.
-    assert driver.get(f"/api/documents/{on_my_load['id']}").json()["can_delete"] is False
-    assert driver.delete(f"/api/documents/{on_my_load['id']}").status_code == 403
+    assert driver.get(f"/api/documents/{shared['id']}").json()["can_delete"] is False
+    assert driver.delete(f"/api/documents/{shared['id']}").status_code == 403
     assert driver.patch(f"/api/documents/{pod['id']}", json={"title": "x"}).status_code == 403
     assert (
         driver.post(f"/api/documents/{pod['id']}/links", json={"load_id": mine["id"]}).status_code
@@ -355,21 +372,41 @@ def test_driver_scope(make_client: Callable[[], TestClient], dispatcher: TestCli
     detached = driver.delete(f"/api/documents/{pod['id']}/links/{my_link['id']}")
     assert detached.status_code == 200
     assert detached.json()["links"] == []
-    their_link = driver.get(f"/api/documents/{on_my_load['id']}").json()["links"][0]
-    response = driver.delete(f"/api/documents/{on_my_load['id']}/links/{their_link['id']}")
+    their_link = driver.get(f"/api/documents/{shared['id']}").json()["links"][0]
+    response = driver.delete(f"/api/documents/{shared['id']}/links/{their_link['id']}")
     assert response.status_code == 403
     # A link they can't see (the dispatcher's document on another load) is not found.
     hidden_link = next(
         link
-        for link in dispatcher.get(f"/api/documents/{on_my_load['id']}").json()["links"]
+        for link in dispatcher.get(f"/api/documents/{shared['id']}").json()["links"]
         if link["load_id"] == other["id"]
     )
     response = driver.delete(f"/api/documents/{cdl['id']}/links/{hidden_link['id']}")
     assert response.status_code == 404
     assert driver.delete(f"/api/documents/{pod['id']}").status_code == 204
+    # Their own upload stays visible after it is detached from the load.
+    assert driver.get(f"/api/documents/{receipt['id']}").status_code == 200
 
-    # The dispatcher sees everything, including the driver's uploads.
-    assert dispatcher.get("/api/documents").json()["total"] == 4
+    # The dispatcher sees everything, including the driver's uploads (pod was deleted).
+    assert dispatcher.get("/api/documents").json()["total"] == 7
+
+
+def test_sharing_with_a_driver_can_be_undone(
+    make_client: Callable[[], TestClient], dispatcher: TestClient
+) -> None:
+    driver, driver_id = approved_driver(make_client, dispatcher)
+    load = create_load(dispatcher, driver_id=driver_id)
+    document = uploaded(dispatcher, doc_type="other", links=[{"load_id": load["id"]}])
+    assert driver.get(f"/api/documents/{document['id']}").status_code == 404
+
+    shared = dispatcher.post(
+        f"/api/documents/{document['id']}/links", json={"driver_id": driver_id}
+    ).json()
+    assert driver.get(f"/api/documents/{document['id']}").status_code == 200
+
+    link = next(link for link in shared["links"] if link["driver_id"] == driver_id)
+    dispatcher.delete(f"/api/documents/{document['id']}/links/{link['id']}")
+    assert driver.get(f"/api/documents/{document['id']}").status_code == 404
 
 
 def test_other_organization_cannot_see_or_use_documents(

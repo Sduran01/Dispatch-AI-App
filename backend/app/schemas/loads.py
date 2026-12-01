@@ -48,6 +48,12 @@ Rate = Annotated[Decimal, Field(ge=0, max_digits=10, decimal_places=2)]
 Weight = Annotated[int, Field(gt=0, le=1_000_000)]
 Notes = Annotated[str, StringConstraints(strip_whitespace=True, max_length=5000)]
 
+# Load notes by audience (requirements §6): internal notes are dispatcher-only;
+# driver instructions are written by dispatchers for the driver; driver notes are
+# written by the assigned driver.
+INTERNAL_NOTES_DESCRIPTION = "Internal notes for dispatchers. Never shown to drivers."
+INSTRUCTIONS_DESCRIPTION = "Instructions for the assigned driver, who can read them."
+
 
 class StopIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -115,7 +121,8 @@ class LoadCreate(BaseModel):
     commodity: _text(200) | None = None
     weight_lbs: Weight | None = None
     equipment_type: EquipmentType | None = None
-    notes: Notes | None = None
+    notes: Notes | None = Field(default=None, description=INTERNAL_NOTES_DESCRIPTION)
+    driver_instructions: Notes | None = Field(default=None, description=INSTRUCTIONS_DESCRIPTION)
     driver_id: int | None = None
     truck_id: int | None = None
     stops: Stops
@@ -141,7 +148,8 @@ class LoadUpdate(BaseModel):
     commodity: _text(200) | None = None
     weight_lbs: Weight | None = None
     equipment_type: EquipmentType | None = None
-    notes: Notes | None = None
+    notes: Notes | None = Field(default=None, description=INTERNAL_NOTES_DESCRIPTION)
+    driver_instructions: Notes | None = Field(default=None, description=INSTRUCTIONS_DESCRIPTION)
     driver_id: int | None = None
     truck_id: int | None = None
     stops: Stops | None = None
@@ -152,6 +160,12 @@ class LoadUpdate(BaseModel):
             if name in self.model_fields_set and getattr(self, name) is None:
                 raise ValueError(f"{name} cannot be null")
         return self
+
+
+class DriverNotesUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    driver_notes: Notes | None = Field(description="null or empty clears them.")
 
 
 class StatusChange(BaseModel):
@@ -211,7 +225,12 @@ class LoadResponse(BaseModel):
     commodity: str | None
     weight_lbs: int | None
     equipment_type: EquipmentType | None
-    notes: str | None
+    notes: str | None = Field(
+        default=None,
+        description="Internal notes. Omitted for users who only see their own loads (drivers).",
+    )
+    driver_instructions: str | None
+    driver_notes: str | None = Field(description="Written by the assigned driver.")
     driver: DriverRef | None
     truck: TruckSummary | None
     stops: list[StopOut]

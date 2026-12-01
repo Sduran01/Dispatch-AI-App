@@ -57,7 +57,7 @@ test("a dispatcher enters a load in facility local time, assigns it, and moves i
   await delivery.getByLabel("State").fill("TX");
   await delivery.getByLabel("Delivery appointment").fill("2026-12-03T14:30");
 
-  await page.getByLabel("Driver").click();
+  await page.getByLabel("Driver", { exact: true }).click();
   await page.getByRole("option", { name: "Alex Driver" }).click();
   await expect(page.getByLabel("Truck")).toContainText("Unit 7"); // The driver's current truck.
   await expect(page.getByText("Alex Driver already has 1 active load: EARLIER.")).toBeVisible();
@@ -105,7 +105,7 @@ test("the form warns, without blocking, when the truck is busy or another driver
   await delivery.getByLabel("City").fill("Dallas");
   await delivery.getByLabel("State").fill("TX");
 
-  await page.getByLabel("Driver").click();
+  await page.getByLabel("Driver", { exact: true }).click();
   await page.getByRole("option", { name: "Bo Free" }).click();
   await expect(page.getByText("Truck already in use")).toHaveCount(0);
   await page.getByLabel("Truck").click();

@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDownIcon, PencilIcon, TruckIcon, UserPlusIcon } from "lucide-react";
+import { ChevronDownIcon, LockIcon, PencilIcon, TruckIcon, UserPlusIcon } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -26,6 +26,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Textarea } from "@/components/ui/textarea";
 import { isApiError } from "@/lib/api/client";
 import * as api from "@/lib/api/endpoints";
 import type { Load, LoadStatus, Stop } from "@/lib/api/types";
@@ -49,6 +50,88 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className="text-sm">{children || "—"}</dd>
     </div>
+  );
+}
+
+function NoteText({ text, empty }: { text: string | null | undefined; empty: string }) {
+  return text ? (
+    <p className="text-sm whitespace-pre-wrap">{text}</p>
+  ) : (
+    <p className="text-sm text-muted-foreground">{empty}</p>
+  );
+}
+
+/**
+ * Notes by audience: driver instructions (dispatchers write, the driver reads),
+ * internal notes (dispatchers only; the API leaves them out for drivers), and
+ * driver notes (the assigned driver writes, dispatchers read).
+ */
+function NotesCard({ load }: { load: Load }) {
+  const queryClient = useQueryClient();
+  const { data: ownDriver } = useQuery({ ...queries.ownDriver(), retry: false, enabled: load.driver !== null });
+  const isAssignedDriver = ownDriver !== undefined && ownDriver.id === load.driver?.id;
+  const [draft, setDraft] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const text = draft ?? load.driver_notes ?? "";
+
+  async function saveDriverNotes() {
+    setSaving(true);
+    try {
+      const updated = await api.loads.setDriverNotes(load.id, text.trim() || null);
+      queryClient.setQueryData(queries.load(load.id).queryKey, updated);
+      await queryClient.invalidateQueries({ queryKey: ["loads"] });
+      setDraft(null);
+      toast.success("Your notes are saved.");
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Notes</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-5">
+        <section className="flex flex-col gap-1">
+          <h3 className="text-xs text-muted-foreground">Driver instructions</h3>
+          <NoteText text={load.driver_instructions} empty="No instructions." />
+        </section>
+        {"notes" in load && (
+          <section className="flex flex-col gap-1">
+            <h3 className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <LockIcon className="size-3" /> Internal notes · dispatchers only
+            </h3>
+            <NoteText text={load.notes} empty="No internal notes." />
+          </section>
+        )}
+        <section className="flex flex-col gap-1.5">
+          <h3 className="text-xs text-muted-foreground">{isAssignedDriver ? "Your notes" : "Notes from the driver"}</h3>
+          {isAssignedDriver ? (
+            <>
+              <Textarea
+                aria-label="Your notes"
+                rows={3}
+                maxLength={5000}
+                value={text}
+                placeholder="e.g. Dock 4, ask for Sam. Gate code 1234."
+                onChange={(event) => setDraft(event.target.value)}
+              />
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs text-muted-foreground">Your dispatcher can read these.</span>
+                <Button size="sm" onClick={saveDriverNotes} disabled={saving || draft === null}>
+                  {saving ? "Saving…" : "Save notes"}
+                </Button>
+              </div>
+            </>
+          ) : (
+            <NoteText text={load.driver_notes} empty="No notes from the driver yet." />
+          )}
+        </section>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -272,6 +355,7 @@ export default function LoadDetailPage() {
       <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
         <div className="flex flex-col gap-6">
           <StopsCard stops={load.stops} />
+          <NotesCard load={load} />
           <Card>
             <CardHeader>
               <CardTitle>Documents</CardTitle>
@@ -283,6 +367,7 @@ export default function LoadDetailPage() {
                 targetLabel={`load ${load.load_number}`}
                 docTypes={can("documents.manage") ? LOAD_DOC_TYPES : DRIVER_LOAD_DOC_TYPES}
                 emptyText="No documents yet. Upload the rate confirmation, BOL, or POD."
+                shareWith={load.driver ? { driverId: load.driver.id, name: load.driver.full_name } : undefined}
               />
             </CardContent>
           </Card>
@@ -338,11 +423,6 @@ export default function LoadDetailPage() {
                 <Detail label="Equipment">{load.equipment_type && EQUIPMENT_LABELS[load.equipment_type]}</Detail>
                 <Detail label="Commodity">{load.commodity}</Detail>
                 <Detail label="Weight">{load.weight_lbs && `${load.weight_lbs.toLocaleString()} lbs`}</Detail>
-                <div className="col-span-2">
-                  <Detail label="Notes">
-                    {load.notes && <span className="whitespace-pre-wrap">{load.notes}</span>}
-                  </Detail>
-                </div>
               </dl>
             </CardContent>
           </Card>

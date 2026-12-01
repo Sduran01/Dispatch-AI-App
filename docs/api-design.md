@@ -58,12 +58,12 @@ Permissions are defined in code (`backend/app/core/permissions.py`), and routes 
 | `members.manage` | ✓ | | List, approve, and reject driver join requests |
 | `trucks.manage` | ✓ | | List, create, update, deactivate, and reactivate trucks |
 | `drivers.manage` | ✓ | | List, create, update, deactivate, and reactivate driver records |
-| `loads.view_all` | ✓ | | See every load in the organization, including rates. Without it, a user sees only loads assigned to their own driver record, and responses omit `rate` |
+| `loads.view_all` | ✓ | | See every load in the organization, including rates. Without it, a user sees only loads assigned to their own driver record, and responses omit `rate` and internal `notes` |
 | `loads.create` | ✓ | | Create loads |
 | `loads.update` | ✓ | | Edit loads and change their status |
 | `loads.assign` | ✓ | | Set or change a load's driver and truck |
 | `loads.delete` | ✓ | | Hard-delete loads entered by mistake |
-| `documents.view_all` | ✓ | | See every document in the organization. Without it, a user sees documents they uploaded and documents linked to their own driver record or to loads assigned to it |
+| `documents.view_all` | ✓ | | See every document in the organization. Without it, a user sees documents they uploaded and documents shared with them (linked to their own driver record), never rate confirmations, and cannot upload rate confirmations (`403`). Being assigned to a load or truck grants nothing |
 | `documents.upload` | ✓ | ✓ | Upload documents. Drivers attach them only to loads assigned to them and to their own driver record, and can detach and delete their own uploads |
 | `documents.manage` | ✓ | | Rename, change type, attach and detach, and delete any document |
 
@@ -136,6 +136,7 @@ Driver responses include `user_id` (the linked account, or `null`) and `current_
 | POST | `` | `loads.create` (+ `loads.assign` to set a driver or truck) | Creates a `booked` load and its stops in one transaction (`201`). Optional `document_ids` (e.g. the uploaded rate confirmation) are linked to the load in the same transaction; a document the caller can't see returns `400 document_not_found`. Optional `broker {name?, mc_number?, dot_number?}` (at least one number) is matched by MC or DOT, or created, which needs `name` (`400 broker_name_required`); MC and DOT of two different brokers return `409 broker_identifier_conflict`. Without a broker, the load has none until one is added with PATCH. |
 | GET | `/{load_id}` | Authenticated (scoped) | The load with its stops. A driver gets `404` for loads that are not theirs. |
 | PATCH | `/{load_id}` | `loads.update` (+ `loads.assign` to change the driver or truck) | Partial update. `stops`, when present, replaces all stops. `broker: null` removes the broker. A newly assigned driver or truck must be active (`400 driver_not_assignable` / `truck_not_assignable`); a dispatched, in-transit, or delivered load cannot lose its driver or truck (`400 assignment_required`). |
+| PATCH | `/{load_id}/driver-notes` | The assigned driver | `{driver_notes}` (up to 5,000 characters; `null` or empty clears). Only the driver the load is assigned to may write them (`403` otherwise, `404` outside the caller's scope); dispatchers read them. |
 | POST | `/{load_id}/status` | `loads.update` | `{status}`. One step forward or back, cancel, or restore (see below). Disallowed moves return `409 invalid_status_transition`; moving to `dispatched` or later without a driver and truck returns `400 assignment_required`. Moving into an active status re-checks that the assigned driver and truck are active. |
 | DELETE | `/{load_id}` | `loads.delete` | Hard delete for mistaken entries (`204`). Invoiced and paid loads return `409 load_not_deletable`. |
 
@@ -153,6 +154,7 @@ Status transitions:
 
 - **Stops:** at least one pickup and one delivery, in any order (at most 20). `state` is a two-letter code. `window_start` and `window_end` are ISO 8601 timestamps with an offset; a stop with a window needs `timezone` (an IANA zone such as `America/Chicago`), which the frontend uses to enter and show facility-local times.
 - **Rate** is a decimal string (`"2450.50"`), so cents are never rounded.
+- **Notes by audience:** `notes` are internal (dispatchers only; omitted for drivers like `rate`), `driver_instructions` are written by dispatchers on create and edit and read by the driver, and `driver_notes` are written by the assigned driver through `PATCH /{load_id}/driver-notes` (not part of create or edit).
 
 ### 4.6 Documents (`/api/documents`)
 
@@ -170,7 +172,7 @@ Files go straight from the browser to storage (S3; RustFS locally) with presigne
 | GET | `/{id}` | Authenticated (scoped) | The document with labeled links (`"Load 48213"`, `"Unit 7"`, a driver's name) and `can_delete`. Drivers only see links to their own loads and record. |
 | GET | `/{id}/file` | Authenticated (scoped) | `307` redirect to a 5-minute presigned URL that shows the file inline. Usable as an `href`, `<iframe>`, or `<img>` source. |
 | PATCH | `/{id}` | `documents.manage` | `title`, `doc_type`. |
-| POST | `/{id}/links` | `documents.manage` | Attach to a load, driver, or truck in the organization. Already attached: `409 link_exists`. |
+| POST | `/{id}/links` | `documents.manage` | Attach to a load, driver, or truck in the organization. Already attached: `409 link_exists`. Linking to a driver shares the document with that driver (Share with driver on a load); removing the link stops sharing. |
 | DELETE | `/{id}/links/{link_id}` | `documents.manage`, or the uploader | Detach; the document stays. Uploaders without `documents.manage` (drivers) can detach only links to records they can see (`404` otherwise). |
 | DELETE | `/{id}` | `documents.manage`, or the uploader | Soft delete (`204`): hidden from every view, duplicate check, and search. The file stays in storage. |
 | POST | `/{id}/extract` | `loads.create` + `documents.upload` | Start reading a rate confirmation in the background (`202`); poll `GET /{id}`. Calling it again retries a failed read and does nothing while a read is in progress. Other document types: `400 extraction_not_supported`. No OpenAI key configured: `503 extraction_unavailable`. |
@@ -185,7 +187,7 @@ Files go straight from the browser to storage (S3; RustFS locally) with presigne
 |---|---|---|---|
 | GET | `?q=&limit=` | Authenticated (scoped) | Loads, drivers, trucks, and documents at once (FR-5). `q` is 1–200 characters (up to 8 words are used); `limit` (1–20, default 5) applies per group. Returns `{query, semantic, loads, drivers, trucks, documents}`, each group `{items, has_more}`, best first. |
 
-- **Records** match when every word of `q` appears in them, case-insensitively and as part of a word (`482` finds load `L-4821`). Loads: load number, broker name, MC, and DOT, broker contact, commodity, notes, equipment, status, stops (facility, address, city, state, ZIP, reference), driver, and truck; exact load numbers first, then ones ending and starting with `q`. Drivers: name, phone (with or without punctuation), CDL number, and truck. Trucks: unit number, VIN, plate, equipment, and current drivers.
+- **Records** match when every word of `q` appears in them, case-insensitively and as part of a word (`482` finds load `L-4821`). Loads: load number, broker name, MC, and DOT, broker contact, commodity, internal notes (only for users with `loads.view_all`), driver instructions, driver notes, equipment, status, stops (facility, address, city, state, ZIP, reference), driver, and truck; exact load numbers first, then ones ending and starting with `q`. Drivers: name, phone (with or without punctuation), CDL number, and truck. Trucks: unit number, VIN, plate, equipment, and current drivers.
 - **Documents** are ranked by reciprocal rank fusion of three lists: title, file name, and type (every word); full-text search of the document's text (every word in a passage or the title, English stemming, so `received` finds `receiver`); and similarity of meaning (embeddings, cosine similarity at least `SEARCH_MIN_SIMILARITY`, default 0.3). Each hit has `matched` (`title`, `text`, `meaning`), the passage's `page_number`, and `snippet`, a list of `{text, match}` segments with the matched words marked.
 - **Scope:** loads and documents follow the caller's data scope before ranking; drivers and trucks are searched only with `drivers.manage` and `trucks.manage` (otherwise their groups are empty). Rates are never searched or returned.
 - **Without an embedding provider** (no `OPENAI_API_KEY`), `semantic` is `false` and documents match by title and words only. If the query embedding fails or takes over 5 seconds, that request falls back the same way.

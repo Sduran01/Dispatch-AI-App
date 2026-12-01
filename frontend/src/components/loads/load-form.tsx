@@ -32,7 +32,7 @@ import { NONE, SelectField } from "@/components/management";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import * as api from "@/lib/api/endpoints";
 import type { Driver, ExtractionFlag, Load } from "@/lib/api/types";
@@ -367,6 +367,7 @@ export function LoadForm({
   const queryClient = useQueryClient();
   const can = useCan();
   const notesId = useId();
+  const instructionsId = useId();
   const [formError, setFormError] = useState<string | null>(null);
   const [checkedNumber, setCheckedNumber] = useState(load?.load_number ?? "");
   const form = useForm<LoadFormValues, unknown, Output>({
@@ -495,9 +496,21 @@ export function LoadForm({
                 loadId={load?.id}
               />
             )}
+            <Field data-invalid={errors.driver_instructions ? true : undefined}>
+              <FieldLabel htmlFor={instructionsId}>Driver instructions (optional)</FieldLabel>
+              <Textarea
+                id={instructionsId}
+                rows={3}
+                placeholder="e.g. Call the receiver one hour out. Lumper paid by broker."
+                {...form.register("driver_instructions")}
+              />
+              <FieldDescription>The assigned driver sees these.</FieldDescription>
+              {errors.driver_instructions && <FieldError>{errors.driver_instructions.message}</FieldError>}
+            </Field>
             <Field data-invalid={errors.notes ? true : undefined}>
-              <FieldLabel htmlFor={notesId}>Notes (optional)</FieldLabel>
+              <FieldLabel htmlFor={notesId}>Internal notes (optional)</FieldLabel>
               <Textarea id={notesId} rows={3} {...form.register("notes")} />
+              <FieldDescription>Only dispatchers see these, never the driver.</FieldDescription>
               {errors.notes && <FieldError>{errors.notes.message}</FieldError>}
             </Field>
           </FieldGroup>
