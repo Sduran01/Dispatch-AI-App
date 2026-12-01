@@ -35,7 +35,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import * as api from "@/lib/api/endpoints";
-import type { ExtractionFlag, Load } from "@/lib/api/types";
+import type { Driver, ExtractionFlag, Load } from "@/lib/api/types";
 import { useCan } from "@/lib/auth";
 import { applyServerErrors } from "@/lib/forms";
 import { EQUIPMENT_OPTIONS } from "@/lib/labels";
@@ -76,17 +76,17 @@ const STOP_STYLES = {
     label: "Pickup",
     facility: "Shipper",
     Icon: ArrowUpFromLineIcon,
-    card: "border-l-blue-500 bg-blue-50/40",
+    card: "border-l-blue-500 bg-blue-50/40 dark:bg-blue-950/20",
     marker: "bg-blue-500 text-white",
-    text: "text-blue-700",
+    text: "text-blue-700 dark:text-blue-300",
   },
   delivery: {
     label: "Delivery",
     facility: "Receiver",
     Icon: ArrowDownToLineIcon,
-    card: "border-l-emerald-500 bg-emerald-50/40",
+    card: "border-l-emerald-500 bg-emerald-50/40 dark:bg-emerald-950/20",
     marker: "bg-emerald-600 text-white",
-    text: "text-emerald-700",
+    text: "text-emerald-700 dark:text-emerald-300",
   },
 } as const;
 
@@ -241,10 +241,10 @@ function StopCard({
 
 function WarningAlert({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <Alert className="border-amber-300 bg-amber-50 text-amber-950">
+    <Alert className="border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-950 dark:text-amber-200">
       <TriangleAlertIcon />
       <AlertTitle>{title}</AlertTitle>
-      <AlertDescription className="text-amber-900">{children}</AlertDescription>
+      <AlertDescription className="text-amber-900 dark:text-amber-200">{children}</AlertDescription>
     </Alert>
   );
 }
@@ -305,6 +305,51 @@ function OverlapWarning({ driverId, loadId }: { driverId: number; loadId?: numbe
 }
 
 /**
+ * Trucks are not owned: any active truck can go on any load. Warn when the truck is on
+ * other active loads or is another driver's usual truck, so a swap is a conscious choice.
+ */
+function TruckWarning({
+  truckId,
+  driverId,
+  drivers,
+  loadId,
+}: {
+  truckId: number;
+  driverId: number | null;
+  drivers: Driver[];
+  loadId?: number;
+}) {
+  const { data } = useQuery(queries.loadMatches({ truck_id: truckId, status: ACTIVE_STATUSES }, true));
+  const others = (data?.items ?? []).filter((load) => load.id !== loadId);
+  const usualDrivers = drivers.filter((driver) => driver.current_truck?.id === truckId && driver.id !== driverId);
+  if (!others.length && !usualDrivers.length) return null;
+  const unit = `Unit ${(others[0]?.truck ?? usualDrivers[0].current_truck)!.unit_number}`;
+  const names = usualDrivers.map((driver) => driver.full_name);
+  return (
+    <WarningAlert title="Truck already in use">
+      <ul className="list-disc pl-5">
+        {others.length > 0 && (
+          <li>
+            {unit} is already on {others.length === 1 ? "load" : "loads"}{" "}
+            {others
+              .map((load) => (load.driver ? `${load.load_number} (${load.driver.full_name})` : load.load_number))
+              .join(", ")}
+            .
+          </li>
+        )}
+        {names.length > 0 && (
+          <li>
+            {unit} is {names.length === 1 ? `${names[0]}'s` : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}'s`} usual
+            truck.
+          </li>
+        )}
+      </ul>
+      <p className="mt-1">You can still save.</p>
+    </WarningAlert>
+  );
+}
+
+/**
  * Create a load (optionally from an uploaded rate confirmation, linked on save) or
  * edit `load`.
  */
@@ -344,9 +389,9 @@ export function LoadForm({
   });
   const warn = (field: keyof LoadFormValues) =>
     reviewFlags.top[field] && !dirtyFields[field] ? FLAG_MESSAGES[reviewFlags.top[field]] : undefined;
-  const [driverId, brokerName, brokerMc, brokerDot, loadNumber, watchedStops] = useWatch({
+  const [driverId, truckId, brokerName, brokerMc, brokerDot, loadNumber, watchedStops] = useWatch({
     control: form.control,
-    name: ["driver_id", "broker_name", "broker_mc", "broker_dot", "load_number", "stops"],
+    name: ["driver_id", "truck_id", "broker_name", "broker_mc", "broker_dot", "load_number", "stops"],
   });
   const stopTypes = watchedStops.map((stop) => stop.stop_type);
   const drivers = useQuery(queries.drivers("active"));
@@ -406,7 +451,7 @@ export function LoadForm({
       {prefill && (
         <Alert
           data-testid="extraction-summary"
-          className={reviewFlags.count ? "border-amber-300 bg-amber-50 text-amber-950" : undefined}
+          className={reviewFlags.count ? "border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-950 dark:text-amber-200" : undefined}
         >
           {reviewFlags.count ? <TriangleAlertIcon /> : <SparklesIcon />}
           <AlertTitle>Filled in from the rate confirmation</AlertTitle>
@@ -492,7 +537,7 @@ export function LoadForm({
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           {reviewFlags.top.stops && (
-            <p className="text-sm text-amber-700">
+            <p className="text-sm text-amber-700 dark:text-amber-300">
               The rate confirmation didn&apos;t list both a pickup and a delivery. Add the missing stop.
             </p>
           )}
@@ -521,7 +566,7 @@ export function LoadForm({
             <Button
               type="button"
               variant="outline"
-              className="border-blue-300 text-blue-700 hover:bg-blue-50"
+              className="border-blue-300 dark:border-blue-800 text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40"
               onClick={() => stops.insert(stopTypes.lastIndexOf("pickup") + 1, emptyStop("pickup"))}
               disabled={stops.fields.length >= 20}
             >
@@ -530,7 +575,7 @@ export function LoadForm({
             <Button
               type="button"
               variant="outline"
-              className="border-emerald-300 text-emerald-700 hover:bg-emerald-50"
+              className="border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
               onClick={() => stops.append(emptyStop("delivery"))}
               disabled={stops.fields.length >= 20}
             >
@@ -562,6 +607,16 @@ export function LoadForm({
               {driverId !== NONE && String(load?.driver?.id) !== driverId && (
                 <OverlapWarning driverId={Number(driverId)} loadId={load?.id} />
               )}
+              {/* Only for a changed assignment: a saved one was already a conscious choice. */}
+              {truckId !== NONE &&
+                (String(load?.truck?.id) !== truckId || String(load?.driver?.id) !== driverId) && (
+                  <TruckWarning
+                    truckId={Number(truckId)}
+                    driverId={driverId === NONE ? null : Number(driverId)}
+                    drivers={drivers.data ?? []}
+                    loadId={load?.id}
+                  />
+                )}
             </FieldGroup>
           </CardContent>
         </Card>

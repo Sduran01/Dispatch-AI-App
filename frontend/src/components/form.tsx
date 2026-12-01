@@ -35,12 +35,12 @@ export function TextField({
           undefined
         }
         {...inputProps}
-        className={cn(showWarning && "border-amber-500 ring-3 ring-amber-200", inputProps.className)}
+        className={cn(showWarning && "border-amber-500 ring-3 ring-amber-200 dark:ring-amber-800", inputProps.className)}
       />
       {description && <FieldDescription id={descriptionId}>{description}</FieldDescription>}
       {error && <FieldError id={errorId}>{error}</FieldError>}
       {showWarning && (
-        <p id={warningId} className="text-sm text-amber-700">
+        <p id={warningId} className="text-sm text-amber-700 dark:text-amber-300">
           {warning}
         </p>
       )}

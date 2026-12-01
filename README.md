@@ -15,6 +15,7 @@ The feature roadmap (MVP and later) is in [`docs/roadmap.md`](docs/roadmap.md).
 - Documents: uploads straight to S3/RustFS with presigned POSTs (PDF, JPEG, PNG up to 25 MB), verification of the stored file, duplicate warnings, linking to loads, drivers, and trucks, driver uploads (BOL, POD, CDL), and soft delete. New load starts from an uploaded rate confirmation (reviewed beside the form) or manual entry, with unfinished uploads to resume. Stops are color-coded by type.
 - Rate confirmation extraction: uploaded rate confirmations are read in the background with the OpenAI API (PDF text and page images, so scans work), and the review form opens filled in with missing or uncertain fields highlighted. The broker is optional and linked only by MC/DOT. Accuracy is measured with a local evaluation script.
 - Frontend foundation: Next.js app for login, registration, joining with a code or invite link, join requests, the organization's join code, trucks, drivers, and the driver's profile. Playwright end-to-end tests run against the real backend.
+- Settings and dark mode: users change their name and password and sign out everywhere; the theme (light, dark, or system) is saved per browser and applied before the page paints.
 
 **Next slices, in order** (each slice now ships its backend and its screens together)
 

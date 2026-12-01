@@ -105,10 +105,10 @@ export function UploadStatus({
       );
     case "duplicates":
       return (
-        <Alert className="border-amber-300 bg-amber-50 text-amber-950">
+        <Alert className="border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-950 dark:text-amber-200">
           <TriangleAlertIcon />
           <AlertTitle>This file was already uploaded</AlertTitle>
-          <AlertDescription className="flex flex-col gap-3 text-amber-900">
+          <AlertDescription className="flex flex-col gap-3 text-amber-900 dark:text-amber-200">
             <ul className="list-disc pl-5">
               {state.duplicates.map((doc) => (
                 <li key={doc.id}>

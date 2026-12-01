@@ -8,7 +8,7 @@ from psycopg import AsyncConnection
 
 from app.core import security
 from app.core.config import Settings
-from app.core.errors import AuthenticationError, ForbiddenError
+from app.core.errors import AuthenticationError, BadRequestError, ForbiddenError
 from app.core.permissions import Permission, permissions_for
 from app.repositories import refresh_tokens, users
 
@@ -109,6 +109,32 @@ async def logout(conn: AsyncConnection, raw_token: str | None) -> None:
 
 async def logout_all(conn: AsyncConnection, user_id: int) -> None:
     await refresh_tokens.revoke_all_for_user(conn, user_id)
+
+
+async def update_profile(conn: AsyncConnection, user: CurrentUser, full_name: str) -> None:
+    """The user's own account name. A linked driver record keeps its own name, which the
+    dispatcher manages."""
+    await users.set_full_name(conn, user.id, full_name)
+
+
+async def change_password(
+    conn: AsyncConnection,
+    user: CurrentUser,
+    current_password: str,
+    new_password: str,
+    settings: Settings,
+) -> TokenPair:
+    """Check the current password, set the new one, and sign out every session. Returns
+    a fresh session for this device, so only other devices are signed out. (Their
+    access tokens stay valid until they expire, at most `access_token_ttl_minutes`.)"""
+    password_hash = await users.get_password_hash(conn, user.id)
+    # 400, not 401: a 401 makes the frontend refresh and retry the request.
+    if not await run_in_threadpool(security.verify_password, current_password, password_hash):
+        raise BadRequestError("The current password is incorrect.", code="invalid_current_password")
+    new_hash = await run_in_threadpool(security.hash_password, new_password)
+    await users.set_password_hash(conn, user.id, new_hash)
+    await refresh_tokens.revoke_all_for_user(conn, user.id)
+    return await issue_tokens(conn, user.id, settings)
 
 
 async def load_current_user(conn: AsyncConnection, user_id: int) -> CurrentUser:

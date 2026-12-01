@@ -178,7 +178,7 @@ export function SelectField<T extends FieldValues, TOutput = T>({
           >
             <SelectTrigger
               id={id}
-              className={warning && !fieldState.error ? "w-full border-amber-500 ring-3 ring-amber-200" : "w-full"}
+              className={warning && !fieldState.error ? "w-full border-amber-500 ring-3 ring-amber-200 dark:ring-amber-800" : "w-full"}
               onBlur={field.onBlur}
             >
               <SelectValue />
@@ -193,7 +193,7 @@ export function SelectField<T extends FieldValues, TOutput = T>({
             </SelectContent>
           </Select>
           {fieldState.error && <FieldError>{fieldState.error.message}</FieldError>}
-          {warning && !fieldState.error && <p className="text-sm text-amber-700">{warning}</p>}
+          {warning && !fieldState.error && <p className="text-sm text-amber-700 dark:text-amber-300">{warning}</p>}
         </Field>
       )}
     />

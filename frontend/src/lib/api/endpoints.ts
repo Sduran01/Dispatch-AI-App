@@ -20,6 +20,8 @@ import type {
   LoadUpdate,
   LoginRequest,
   Me,
+  PasswordChange,
+  ProfileUpdate,
   RegisterRequest,
   RegisterResponse,
   Truck,
@@ -36,6 +38,9 @@ export const auth = {
     request<RegisterResponse>("/api/auth/register", { method: "POST", body }),
   logout: () => request<void>("/api/auth/logout", { method: "POST" }),
   logoutAll: () => request<void>("/api/auth/logout-all", { method: "POST" }),
+  updateMe: (body: ProfileUpdate) => request<Me>("/api/auth/me", { method: "PATCH", body }),
+  changePassword: (body: PasswordChange) =>
+    request<void>("/api/auth/password", { method: "POST", body }),
 };
 
 export const organization = {

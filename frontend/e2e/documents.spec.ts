@@ -56,6 +56,18 @@ test("a rate confirmation is read automatically, reviewed with flagged fields, a
   await deliveryAddress.fill("5 Dock Road");
   await expect(page.getByText(/Unclear on the document/)).toHaveCount(0);
 
+  // The preview collapses so the form gets the full width, and comes back; edits stay.
+  const preview = page.locator("iframe[title='Rate confirmation: tql-48213.pdf']");
+  const form = page.getByLabel("Load number");
+  const halfWidth = (await form.boundingBox())!.width;
+  await page.getByRole("button", { name: "Hide preview" }).click();
+  await expect(preview).toBeHidden();
+  await expect.poll(async () => (await form.boundingBox())!.width).toBeGreaterThan(halfWidth * 1.5);
+  await page.getByRole("button", { name: "Show preview" }).click();
+  await expect(preview).toBeVisible();
+  await expect(page.getByRole("button", { name: "Show preview" })).toHaveCount(0);
+  await expect(deliveryAddress).toHaveValue("5 Dock Road");
+
   await page.getByRole("button", { name: "Create load" }).click();
   await expect(page).toHaveURL(/\/loads\/\d+$/);
   await expect(page.getByRole("heading", { name: "Load FAKE-48213" })).toBeVisible();
@@ -231,6 +243,36 @@ test("a dispatcher attaches a document to a truck and detaches it", async ({ pag
   await page.getByRole("menuitem", { name: "Manage" }).click();
   await dialog(page).getByRole("button", { name: "Detach from Unit 77" }).click();
   await expect(dialog(page).getByText("organization-level document")).toBeVisible();
+});
+
+test("on the Documents page, a dispatcher chooses what an upload is attached to", async ({ page }) => {
+  await registerDispatcher(page);
+  await page.request.post("/api/trucks", { data: { unit_number: "12" } });
+  await page.request.post("/api/trucks", { data: { unit_number: "34" } });
+  await page.goto("/documents");
+  await page.getByRole("button", { name: "Upload" }).click();
+  await expect(dialog(page).getByText("Not attached to anything")).toBeVisible();
+
+  // Choose two trucks, then change your mind about one.
+  for (const unit of ["Unit 12", "Unit 34"]) {
+    await dialog(page).getByLabel("Attach to").click();
+    await page.getByRole("option", { name: "Truck" }).click();
+    await dialog(page).getByLabel("Record").click();
+    await page.getByRole("option", { name: unit }).click();
+    await dialog(page).getByRole("button", { name: "Attach" }).click();
+  }
+  await expect(dialog(page).getByText("Not attached to anything")).toHaveCount(0);
+  await dialog(page).getByRole("button", { name: "Detach from Unit 34" }).click();
+  await expect(dialog(page).getByTestId("link-tag")).toHaveText(["Unit 12"]);
+
+  await dialog(page).getByLabel(/Choose a file/).setInputFiles(pdf("registration.pdf"));
+  await expect(page.getByText("registration.pdf uploaded and attached to Unit 12.")).toBeVisible();
+  const row = page.getByTestId("document").filter({ hasText: "registration.pdf" });
+  await expect(row.getByTestId("link-tag")).toHaveText(["Unit 12"]);
+
+  // The next upload starts unattached again.
+  await page.getByRole("button", { name: "Upload" }).click();
+  await expect(dialog(page).getByText("Not attached to anything")).toBeVisible();
 });
 
 test("deleting a document hides it", async ({ page }) => {

@@ -10,6 +10,8 @@ from app.schemas.auth import (
     LoginRequest,
     MeResponse,
     OrganizationSummary,
+    PasswordChange,
+    ProfileUpdate,
     RegisterRequest,
     RegisterResponse,
 )
@@ -125,3 +127,25 @@ async def logout_all(
 @router.get("/me", response_model=MeResponse)
 async def me(user: CurrentUserDep) -> MeResponse:
     return to_me(user)
+
+
+@router.patch("/me", response_model=MeResponse)
+async def update_me(body: ProfileUpdate, user: CurrentUserDep, conn: DbConn) -> MeResponse:
+    """Update your own account (name)."""
+    await auth.update_profile(conn, user, body.full_name)
+    return to_me(await auth.load_current_user(conn, user.id))
+
+
+@router.post("/password", status_code=status.HTTP_204_NO_CONTENT)
+async def change_password(
+    body: PasswordChange,
+    response: Response,
+    user: CurrentUserDep,
+    conn: DbConn,
+    settings: SettingsDep,
+) -> None:
+    """Change your password. Other devices are signed out; this one stays signed in."""
+    tokens = await auth.change_password(
+        conn, user, body.current_password, body.new_password, settings
+    )
+    set_auth_cookies(response, tokens, settings)

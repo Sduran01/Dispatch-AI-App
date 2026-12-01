@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ExternalLinkIcon, InfoIcon, Loader2Icon, OctagonXIcon } from "lucide-react";
+import { ExternalLinkIcon, FileTextIcon, InfoIcon, Loader2Icon, OctagonXIcon, PanelLeftCloseIcon, PanelLeftOpenIcon } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -19,16 +19,23 @@ import * as api from "@/lib/api/endpoints";
 import type { Document } from "@/lib/api/types";
 import { RequirePermission } from "@/lib/auth";
 import { queries } from "@/lib/queries";
+import { cn } from "@/lib/utils";
 
-function DocumentViewer({ document }: { document: Document }) {
+function DocumentViewer({ document, onCollapse }: { document: Document; onCollapse: () => void }) {
   const url = api.documents.fileUrl(document.id);
   return (
     <div className="flex h-full flex-col overflow-hidden rounded-lg border bg-background">
       <div className="flex items-center justify-between gap-2 border-b px-3 py-2 text-sm">
         <span className="truncate font-medium">{document.title}</span>
-        <a href={url} target="_blank" rel="noreferrer" className="flex shrink-0 items-center gap-1 text-muted-foreground hover:underline">
-          Open <ExternalLinkIcon className="size-3" />
-        </a>
+        <div className="flex shrink-0 items-center gap-1">
+          <a href={url} target="_blank" rel="noreferrer" className="flex items-center gap-1 px-1 text-muted-foreground hover:underline">
+            Open <ExternalLinkIcon className="size-3" />
+          </a>
+          {/* Collapsing is for side-by-side (desktop) layouts only. */}
+          <Button variant="ghost" size="icon-sm" onClick={onCollapse} className="hidden lg:inline-flex" aria-label="Hide preview" title="Hide preview">
+            <PanelLeftCloseIcon />
+          </Button>
+        </div>
       </div>
       {document.mime_type === "application/pdf" ? (
         <iframe src={url} title={`Rate confirmation: ${document.title}`} className="min-h-0 flex-1" />
@@ -37,6 +44,23 @@ function DocumentViewer({ document }: { document: Document }) {
         <img src={url} alt={`Rate confirmation: ${document.title}`} className="min-h-0 flex-1 object-contain" />
       )}
     </div>
+  );
+}
+
+/** The collapsed preview: a slim rail that brings it back. */
+function PreviewRail({ document, onExpand }: { document: Document; onExpand: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onExpand}
+      aria-label="Show preview"
+      title="Show preview"
+      className="group flex h-full w-full flex-col items-center gap-3 rounded-lg border bg-background py-3 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+    >
+      <PanelLeftOpenIcon className="size-4 shrink-0" />
+      <FileTextIcon className="size-4 shrink-0" />
+      <span className="truncate text-xs font-medium [writing-mode:vertical-rl]">{document.title}</span>
+    </button>
   );
 }
 
@@ -51,6 +75,7 @@ function StatusCard({ children }: { children: ReactNode }) {
 function Review({ documentId }: { documentId: number }) {
   const queryClient = useQueryClient();
   const [manual, setManual] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [starting, setStarting] = useState(false);
   const { data: document, isPending, error } = useQuery({
     ...queries.document(documentId),
@@ -169,12 +194,30 @@ function Review({ documentId }: { documentId: number }) {
           </AlertDescription>
         </Alert>
       )}
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* The document stays in view while scrolling through the form. */}
-        <div className="h-[70vh] lg:sticky lg:top-4 lg:h-[calc(100vh-2rem)]">
-          <DocumentViewer document={document} />
+      <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+        {/* The document stays in view while scrolling through the form. On desktop it
+            collapses to a rail so the form gets the full width, as in manual entry. */}
+        <div
+          className={cn(
+            "relative h-[70vh] shrink-0 motion-safe:transition-[width] motion-safe:duration-300 motion-safe:ease-out lg:sticky lg:top-4 lg:h-[calc(100vh-2rem)]",
+            collapsed ? "lg:w-11" : "lg:w-[calc(50%-0.75rem)]",
+          )}
+        >
+          <div
+            className={cn(
+              "h-full transition-[opacity,visibility] duration-200",
+              collapsed && "lg:pointer-events-none lg:invisible lg:opacity-0",
+            )}
+          >
+            <DocumentViewer document={document} onCollapse={() => setCollapsed(true)} />
+          </div>
+          {collapsed && (
+            <div className="absolute inset-0 hidden duration-300 animate-in fade-in lg:block">
+              <PreviewRail document={document} onExpand={() => setCollapsed(false)} />
+            </div>
+          )}
         </div>
-        <div>{side}</div>
+        <div className="min-w-0 flex-1">{side}</div>
       </div>
     </div>
   );

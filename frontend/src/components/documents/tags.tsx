@@ -27,7 +27,7 @@ export function LinkTag({ link, onDetach }: { link: Link; onDetach?: () => void 
           type="button"
           onClick={onDetach}
           aria-label={`Detach from ${link.label}`}
-          className="ml-0.5 rounded p-0.5 hover:bg-black/10"
+          className="ml-0.5 rounded p-0.5 hover:bg-black/10 dark:hover:bg-white/10"
         >
           <XIcon className="size-3" />
         </button>

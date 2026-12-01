@@ -141,3 +141,20 @@ async def set_active(
         "UPDATE users SET is_active = %s WHERE id = %s AND organization_id = %s",
         (is_active, user_id, organization_id),
     )
+
+
+async def get_password_hash(conn: AsyncConnection, user_id: int) -> str | None:
+    """The user's password hash, locked so concurrent password changes are serialized."""
+    cur = await conn.execute("SELECT password_hash FROM users WHERE id = %s FOR UPDATE", (user_id,))
+    row = await cur.fetchone()
+    return row["password_hash"] if row else None
+
+
+async def set_password_hash(conn: AsyncConnection, user_id: int, password_hash: str) -> None:
+    await conn.execute(
+        "UPDATE users SET password_hash = %s WHERE id = %s", (password_hash, user_id)
+    )
+
+
+async def set_full_name(conn: AsyncConnection, user_id: int, full_name: str) -> None:
+    await conn.execute("UPDATE users SET full_name = %s WHERE id = %s", (full_name, user_id))

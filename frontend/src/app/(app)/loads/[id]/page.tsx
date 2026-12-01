@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDownIcon, PencilIcon } from "lucide-react";
+import { ChevronDownIcon, PencilIcon, TruckIcon, UserPlusIcon } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -13,6 +13,7 @@ import {
   LOAD_DOC_TYPES,
 } from "@/components/documents/documents-panel";
 import { FullPageMessage, FullPageSpinner } from "@/components/full-page";
+import { DriverPicker, isAssignableInline, PickTrigger, TruckPicker } from "@/components/loads/assign";
 import { StatusBadge } from "@/components/loads/status-badge";
 import { ConfirmDialog, errorMessage } from "@/components/management";
 import { Badge } from "@/components/ui/badge";
@@ -36,6 +37,7 @@ import {
   NOT_DELETABLE,
   nextStatus,
   previousStatus,
+  REQUIRES_ASSIGNMENT,
   STATUS_LABELS,
 } from "@/lib/loads";
 import { queries } from "@/lib/queries";
@@ -104,6 +106,9 @@ function StatusActions({ load, onConfirm }: { load: Load; onConfirm: (confirm: C
   const back = previousStatus(load.status);
   const canUpdate = can("loads.update");
   const canDelete = can("loads.delete") && !NOT_DELETABLE.has(load.status);
+  const blocked = next !== null && REQUIRES_ASSIGNMENT.has(next) && can("loads.assign");
+  const needsDriver = blocked && !load.driver;
+  const needsTruck = blocked && !load.truck;
 
   async function move(status: LoadStatus) {
     setPending(true);
@@ -127,7 +132,28 @@ function StatusActions({ load, onConfirm }: { load: Load; onConfirm: (confirm: C
           Restore load
         </Button>
       )}
-      {canUpdate && next && (
+      {/* Dispatching needs a driver and a truck: offer those first, in place. */}
+      {canUpdate && next && needsDriver && (
+        <DriverPicker
+          load={load}
+          trigger={
+            <Button>
+              <UserPlusIcon /> Assign driver
+            </Button>
+          }
+        />
+      )}
+      {canUpdate && next && !needsDriver && needsTruck && (
+        <TruckPicker
+          load={load}
+          trigger={
+            <Button>
+              <TruckIcon /> Assign truck
+            </Button>
+          }
+        />
+      )}
+      {canUpdate && next && !needsDriver && !needsTruck && (
         <Button onClick={() => move(next)} disabled={pending}>
           Mark {STATUS_LABELS[next].toLowerCase()}
         </Button>
@@ -267,10 +293,39 @@ export default function LoadDetailPage() {
               <CardTitle>Assignment</CardTitle>
             </CardHeader>
             <CardContent>
-              <dl className="grid grid-cols-2 gap-4">
-                <Detail label="Driver">{load.driver?.full_name}</Detail>
-                <Detail label="Truck">{load.truck && `Unit ${load.truck.unit_number}`}</Detail>
-              </dl>
+              {can("loads.assign") && isAssignableInline(load) ? (
+                <dl className="grid grid-cols-2 gap-4">
+                  <div className="flex min-w-0 flex-col items-start gap-0.5">
+                    <dt className="text-xs text-muted-foreground">Driver</dt>
+                    <dd className="max-w-full">
+                      <DriverPicker
+                        load={load}
+                        trigger={<PickTrigger value={load.driver?.full_name} placeholder="Assign driver" aria-label="Driver" />}
+                      />
+                    </dd>
+                  </div>
+                  <div className="flex min-w-0 flex-col items-start gap-0.5">
+                    <dt className="text-xs text-muted-foreground">Truck</dt>
+                    <dd className="max-w-full">
+                      <TruckPicker
+                        load={load}
+                        trigger={
+                          <PickTrigger
+                            value={load.truck && `Unit ${load.truck.unit_number}`}
+                            placeholder="Assign truck"
+                            aria-label="Truck"
+                          />
+                        }
+                      />
+                    </dd>
+                  </div>
+                </dl>
+              ) : (
+                <dl className="grid grid-cols-2 gap-4">
+                  <Detail label="Driver">{load.driver?.full_name}</Detail>
+                  <Detail label="Truck">{load.truck && `Unit ${load.truck.unit_number}`}</Detail>
+                </dl>
+              )}
             </CardContent>
           </Card>
           <Card>

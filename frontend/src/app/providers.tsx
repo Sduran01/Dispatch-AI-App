@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { isApiError } from "@/lib/api/client";
 import { loginUrl } from "@/lib/navigation";
+import { ThemeProvider, useTheme } from "@/lib/theme";
 
 // A 401 that survives the client's refresh-and-retry means the session is over
 // (expired, revoked, or the account was deactivated). Send the user to login.
@@ -39,11 +40,18 @@ function getQueryClient() {
   return browserQueryClient;
 }
 
+function ThemedToaster() {
+  const { theme } = useTheme();
+  return <Toaster theme={theme} richColors position="top-right" />;
+}
+
 export function Providers({ children }: { children: ReactNode }) {
   return (
-    <QueryClientProvider client={getQueryClient()}>
-      {children}
-      <Toaster richColors position="top-right" />
-    </QueryClientProvider>
+    <ThemeProvider>
+      <QueryClientProvider client={getQueryClient()}>
+        {children}
+        <ThemedToaster />
+      </QueryClientProvider>
+    </ThemeProvider>
   );
 }

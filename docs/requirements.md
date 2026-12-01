@@ -172,7 +172,7 @@ Soft deletion or archiving of a parent does not physically delete its dependent 
 ## 10. Load Rules
 
 - **Status flow:** `booked` → `dispatched` → `in_transit` → `delivered` → `invoiced` → `paid`. A load moves one step forward, or one step back to correct a mistake. Loads can be cancelled while `booked`, `dispatched`, or `in_transit`, and a cancelled load can be restored to `booked`. Invoiced and paid loads cannot be cancelled.
-- **Assignment:** `dispatched`, `in_transit`, and `delivered` loads must have a driver and a truck. Newly assigned drivers and trucks must be active. A driver or truck may be on several active loads (back-to-back bookings); the application warns instead of blocking.
+- **Assignment:** `dispatched`, `in_transit`, and `delivered` loads must have a driver and a truck. Newly assigned drivers and trucks must be active. A driver or truck may be on several active loads (back-to-back bookings); the application warns instead of blocking. A driver's current truck is only their usual truck and the default when they are picked: any active truck can go on any load, and choosing another driver's usual truck warns instead of blocking. Conflicts are not checked against appointment times; the dispatcher decides.
 - **Stops:** every load has at least one pickup and one delivery, in any order.
 - **Editing:** loads can be edited at any status.
 - **Load numbers:** not unique, because brokers number loads independently. The application warns when the same load number already exists, more strongly when the broker also matches, but never blocks saving.

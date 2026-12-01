@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDownIcon, TruckIcon } from "lucide-react";
+import { ChevronDownIcon, MoonIcon, SettingsIcon, SunIcon, TruckIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
@@ -21,6 +21,7 @@ import * as api from "@/lib/api/endpoints";
 import type { Permission } from "@/lib/api/types";
 import { useCan, useCurrentUser } from "@/lib/auth";
 import { queries } from "@/lib/queries";
+import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
 type Can = (p: Permission) => boolean;
@@ -90,10 +91,34 @@ function UserMenu() {
           </span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        <DropdownMenuItem asChild>
+          <Link href="/settings">
+            <SettingsIcon /> Settings
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => signOut(false)}>Log out</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => signOut(true)}>Log out of all devices</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/** Quick switch between light and dark; Settings also offers "System". */
+function ThemeToggle() {
+  const { setTheme } = useTheme();
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      aria-label="Toggle dark mode"
+      title="Toggle dark mode"
+      onClick={() => setTheme(document.documentElement.classList.contains("dark") ? "light" : "dark")}
+    >
+      {/* CSS picks the icon, so it is right before hydration too. */}
+      <MoonIcon className="dark:hidden" />
+      <SunIcon className="hidden dark:block" />
+    </Button>
   );
 }
 
@@ -129,6 +154,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               );
             })}
           </nav>
+          <ThemeToggle />
           <UserMenu />
         </div>
       </header>

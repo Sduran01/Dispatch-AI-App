@@ -14,101 +14,29 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import * as api from "@/lib/api/endpoints";
-import type { DocType, Document, LinkTarget } from "@/lib/api/types";
+import type { DocType, Document } from "@/lib/api/types";
 import { DOC_TYPE_LABELS, formatBytes } from "@/lib/documents";
 import { formatDateTime } from "@/lib/labels";
 import { queries } from "@/lib/queries";
 
+import { linkRecordKey, RecordPicker, toTarget, type PickedRecord } from "./record-picker";
 import { LinkTag } from "./tags";
-
-type TargetKind = "load" | "driver" | "truck";
-
-function useTargetOptions(kind: TargetKind) {
-  const loadsQuery = useQuery({
-    queryKey: ["loads", "pick-list"],
-    queryFn: () => api.loads.list({}, { limit: 200, offset: 0 }),
-    enabled: kind === "load",
-  });
-  const driversQuery = useQuery({ ...queries.drivers("active"), enabled: kind === "driver" });
-  const trucksQuery = useQuery({ ...queries.trucks("active"), enabled: kind === "truck" });
-  if (kind === "load") {
-    return (loadsQuery.data?.items ?? []).map((load) => ({
-      value: String(load.id),
-      label: `Load ${load.load_number}${load.broker_name ? ` · ${load.broker_name}` : ""}`,
-    }));
-  }
-  if (kind === "driver") {
-    return (driversQuery.data ?? []).map((driver) => ({ value: String(driver.id), label: driver.full_name }));
-  }
-  return (trucksQuery.data ?? []).map((truck) => ({ value: String(truck.id), label: `Unit ${truck.unit_number}` }));
-}
 
 function AddLink({ document }: { document: Document }) {
   const queryClient = useQueryClient();
-  const kindId = useId();
-  const targetId = useId();
-  const [kind, setKind] = useState<TargetKind>("load");
-  const [value, setValue] = useState("");
-  const [pending, setPending] = useState(false);
   // Records the document is already attached to aren't offered again.
-  const attached = new Set(document.links.map((link) => String(link[`${kind}_id`] ?? "")));
-  const options = useTargetOptions(kind).filter((option) => !attached.has(option.value));
+  const attached = new Set(document.links.map(linkRecordKey));
 
-  async function add() {
-    const target: LinkTarget = { [`${kind}_id`]: Number(value) };
-    setPending(true);
+  async function attach(record: PickedRecord) {
     try {
-      await api.documents.addLink(document.id, target);
+      await api.documents.addLink(document.id, toTarget(record));
       await queryClient.invalidateQueries({ queryKey: ["documents"] });
-      setValue("");
     } catch (error) {
       toast.error(errorMessage(error));
-    } finally {
-      setPending(false);
     }
   }
 
-  return (
-    <div className="grid items-end gap-2 sm:grid-cols-[8rem_1fr_auto]">
-      <Field>
-        <FieldLabel htmlFor={kindId}>Attach to</FieldLabel>
-        <Select
-          value={kind}
-          onValueChange={(next) => {
-            setKind(next as TargetKind);
-            setValue("");
-          }}
-        >
-          <SelectTrigger id={kindId} className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="load">Load</SelectItem>
-            <SelectItem value="driver">Driver</SelectItem>
-            <SelectItem value="truck">Truck</SelectItem>
-          </SelectContent>
-        </Select>
-      </Field>
-      <Field>
-        <FieldLabel htmlFor={targetId}>Record</FieldLabel>
-        <Select value={value} onValueChange={setValue}>
-          <SelectTrigger id={targetId} className="w-full">
-            <SelectValue placeholder="Choose…" />
-          </SelectTrigger>
-          <SelectContent>
-            {options.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
-      <Button onClick={add} disabled={!value || pending}>
-        Attach
-      </Button>
-    </div>
-  );
+  return <RecordPicker exclude={attached} onAttach={attach} />;
 }
 
 function DocumentDetails({ document, canLink }: { document: Document; canLink: boolean }) {

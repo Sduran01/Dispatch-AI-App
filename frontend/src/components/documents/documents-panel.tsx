@@ -194,6 +194,7 @@ export function DocumentsPanel({
         target={target}
         targetLabel={targetLabel}
         docTypes={docTypes}
+        canAttach={onDocumentsPage && can("documents.manage")}
       />
       {/* Attaching to other records is done from the Documents page only. */}
       <DocumentDialog

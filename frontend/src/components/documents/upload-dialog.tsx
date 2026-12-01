@@ -1,5 +1,6 @@
 "use client";
 
+import { Building2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 
@@ -11,46 +12,103 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import type { DocType, LinkTarget } from "@/lib/api/types";
 import { DOC_TYPE_LABELS } from "@/lib/documents";
 
+import { RecordPicker, recordKey, toTarget, type PickedRecord } from "./record-picker";
+import { LinkTag } from "./tags";
 import { FileDropZone, UploadStatus } from "./upload-ui";
 import { useDocumentUpload } from "./use-document-upload";
 
-/** Upload one document, attached to `target` (or organization-level when null). */
+/** The records chosen in the dialog, shown as removable tags. */
+function PickedRecords({
+  records,
+  onRemove,
+  disabled,
+}: {
+  records: PickedRecord[];
+  onRemove: (record: PickedRecord) => void;
+  disabled: boolean;
+}) {
+  if (records.length === 0) {
+    return (
+      <p className="flex items-center gap-2 rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
+        <Building2Icon className="size-4 shrink-0" />
+        Not attached to anything: it will be an organization-level document, e.g. a W-9 or insurance certificate.
+      </p>
+    );
+  }
+  return (
+    <ul className="flex flex-wrap gap-2" aria-label="Will be attached to">
+      {records.map((record) => (
+        <li key={recordKey(record.kind, record.id)}>
+          <LinkTag
+            link={{
+              id: record.id,
+              label: record.label,
+              load_id: record.kind === "load" ? record.id : null,
+              driver_id: record.kind === "driver" ? record.id : null,
+              truck_id: record.kind === "truck" ? record.id : null,
+            }}
+            onDetach={disabled ? undefined : () => onRemove(record)}
+          />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * Upload one document. On a record (`target` set) it is attached to that record. On
+ * the Documents page (`canAttach`) the uploader chooses what it is attached to, if
+ * anything; otherwise it is organization-level.
+ */
 export function UploadDialog({
   open,
   onOpenChange,
   target,
   targetLabel,
   docTypes,
+  canAttach = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   target: LinkTarget | null;
   targetLabel?: string;
   docTypes: DocType[];
+  canAttach?: boolean;
 }) {
   const typeId = useId();
   const titleId = useId();
   const [docType, setDocType] = useState<DocType>(docTypes[0]);
   const [title, setTitle] = useState("");
-  const upload = useDocumentUpload({ docType, title: title.trim(), links: target ? [target] : [] }, (document) => {
-    toast.success(`${document.title} uploaded.`);
+  const [records, setRecords] = useState<PickedRecord[]>([]);
+  const links = target ? [target] : records.map(toTarget);
+  const upload = useDocumentUpload({ docType, title: title.trim(), links }, (document) => {
+    const where = !target && document.links.length ? ` and attached to ${document.links.map((link) => link.label).join(", ")}` : "";
+    toast.success(`${document.title} uploaded${where}.`);
     setTitle("");
+    setRecords([]);
     onOpenChange(false);
   });
 
   function changeOpen(next: boolean) {
     if (upload.busy) return; // Don't abandon an upload in progress.
-    if (!next) upload.reset();
+    if (!next) {
+      upload.reset();
+      setRecords([]);
+    }
     onOpenChange(next);
   }
 
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
-      <DialogContent>
+      <DialogContent className={canAttach && !target ? "sm:max-w-xl" : undefined}>
         <DialogHeader>
           <DialogTitle>Upload document</DialogTitle>
           <DialogDescription>
-            {targetLabel ? `Attached to ${targetLabel}.` : "Organization-level, e.g. a W-9 or insurance certificate."}
+            {target
+              ? `Attached to ${targetLabel}.`
+              : canAttach
+                ? "Attach it to loads, drivers, or trucks, or leave it organization-level."
+                : "Organization-level, e.g. a W-9 or insurance certificate."}
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-4">
@@ -82,6 +140,23 @@ export function UploadDialog({
               />
             </Field>
           </div>
+          {canAttach && !target && (
+            <section className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-3" aria-labelledby={`${titleId}-links`}>
+              <h3 id={`${titleId}-links`} className="text-sm font-medium">
+                Attached to
+              </h3>
+              <PickedRecords
+                records={records}
+                disabled={upload.busy}
+                onRemove={(record) => setRecords((current) => current.filter((item) => item !== record))}
+              />
+              <RecordPicker
+                exclude={new Set(records.map((record) => recordKey(record.kind, record.id)))}
+                onAttach={(record) => setRecords((current) => [...current, record])}
+                disabled={upload.busy || records.length >= 20}
+              />
+            </section>
+          )}
           {upload.state.step === "idle" ? (
             <FileDropZone onFile={upload.start} />
           ) : (

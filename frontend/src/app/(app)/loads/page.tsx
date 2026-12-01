@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { PageHeader } from "@/components/app-shell";
+import { DriverPicker, isAssignableInline, PickTrigger, TruckPicker } from "@/components/loads/assign";
 import { StatusBadge } from "@/components/loads/status-badge";
 import { TableState } from "@/components/management";
 import { Button } from "@/components/ui/button";
@@ -56,6 +57,7 @@ function DriverFilter({ value, onChange }: { value: string; onChange: (value: st
 export default function LoadsPage() {
   const can = useCan();
   const seesAll = can("loads.view_all");
+  const canAssign = can("loads.assign");
   const [tab, setTab] = useState<LoadTab>("active");
   const [driver, setDriver] = useState(ALL_DRIVERS);
   const filters = {
@@ -131,8 +133,42 @@ export default function LoadsPage() {
                 <TableCell>
                   <Place stop={load.last_delivery} />
                 </TableCell>
-                {seesAll && <TableCell>{load.driver?.full_name ?? "—"}</TableCell>}
-                <TableCell>{load.truck ? `Unit ${load.truck.unit_number}` : "—"}</TableCell>
+                {seesAll && (
+                  <TableCell>
+                    {canAssign && isAssignableInline(load) ? (
+                      <DriverPicker
+                        load={load}
+                        trigger={
+                          <PickTrigger
+                            value={load.driver?.full_name}
+                            placeholder="Assign"
+                            aria-label={`Driver for load ${load.load_number}`}
+                          />
+                        }
+                      />
+                    ) : (
+                      (load.driver?.full_name ?? "—")
+                    )}
+                  </TableCell>
+                )}
+                <TableCell>
+                  {canAssign && isAssignableInline(load) ? (
+                    <TruckPicker
+                      load={load}
+                      trigger={
+                        <PickTrigger
+                          value={load.truck && `Unit ${load.truck.unit_number}`}
+                          placeholder="Assign"
+                          aria-label={`Truck for load ${load.load_number}`}
+                        />
+                      }
+                    />
+                  ) : load.truck ? (
+                    `Unit ${load.truck.unit_number}`
+                  ) : (
+                    "—"
+                  )}
+                </TableCell>
                 <TableCell>{load.broker_name ?? "—"}</TableCell>
                 {seesAll && <TableCell className="text-right tabular-nums">{formatRate(load.rate)}</TableCell>}
               </TableRow>

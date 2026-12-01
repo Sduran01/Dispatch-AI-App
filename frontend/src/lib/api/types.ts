@@ -8,6 +8,8 @@ export type Me = Schemas["MeResponse"];
 export type RegisterRequest = Schemas["RegisterRequest"];
 export type RegisterResponse = Schemas["RegisterResponse"];
 export type LoginRequest = Schemas["LoginRequest"];
+export type ProfileUpdate = Schemas["ProfileUpdate"];
+export type PasswordChange = Schemas["PasswordChange"];
 
 export type JoinRequest = Schemas["JoinRequest"];
 export type ApproveJoinResponse = Schemas["ApproveJoinResponse"];

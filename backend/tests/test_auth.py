@@ -226,6 +226,74 @@ def test_logout_all_revokes_every_session(make_client: Callable[[], TestClient])
     assert phone.post("/api/auth/refresh").status_code == 401
 
 
+# --- Own account -------------------------------------------------------------------
+
+
+def test_update_own_name(client: TestClient) -> None:
+    register_dispatcher(client)
+    response = client.patch("/api/auth/me", json={"full_name": "  Dana D. Dispatcher "})
+    assert response.status_code == 200
+    assert response.json()["full_name"] == "Dana D. Dispatcher"
+    assert client.get("/api/auth/me").json()["full_name"] == "Dana D. Dispatcher"
+
+
+def test_update_own_name_validates(client: TestClient) -> None:
+    register_dispatcher(client)
+    assert client.patch("/api/auth/me", json={"full_name": "   "}).status_code == 422
+    assert client.patch("/api/auth/me", json={"email": "x@example.com"}).status_code == 422
+
+
+def test_change_password_keeps_this_session_and_signs_out_others(
+    make_client: Callable[[], TestClient],
+) -> None:
+    laptop = make_client()
+    register_dispatcher(laptop)
+    phone = make_client()
+    login(phone, "dispatcher@example.com")
+
+    response = laptop.post(
+        "/api/auth/password",
+        json={"current_password": PASSWORD, "new_password": "a-brand-new-passphrase"},
+    )
+    assert response.status_code == 204
+    # This device got a fresh session; the other one can no longer refresh.
+    assert laptop.post("/api/auth/refresh").status_code == 204
+    assert phone.post("/api/auth/refresh").status_code == 401
+    assert login(make_client(), "dispatcher@example.com").status_code == 401
+    assert (
+        login(make_client(), "dispatcher@example.com", "a-brand-new-passphrase").status_code == 200
+    )
+
+
+def test_change_password_rejects_wrong_current_password(client: TestClient) -> None:
+    register_dispatcher(client)
+    response = client.post(
+        "/api/auth/password",
+        json={"current_password": "not-the-password", "new_password": "a-brand-new-passphrase"},
+    )
+    # 400, so the frontend doesn't treat it as an expired session.
+    assert response.status_code == 400
+    assert error_code(response) == "invalid_current_password"
+    assert client.post("/api/auth/refresh").status_code == 204
+
+
+def test_change_password_rejects_short_new_password(client: TestClient) -> None:
+    register_dispatcher(client)
+    response = client.post(
+        "/api/auth/password", json={"current_password": PASSWORD, "new_password": "short"}
+    )
+    assert response.status_code == 422
+
+
+def test_own_account_endpoints_require_authentication(client: TestClient) -> None:
+    assert client.patch("/api/auth/me", json={"full_name": "X"}).status_code == 401
+    response = client.post(
+        "/api/auth/password",
+        json={"current_password": PASSWORD, "new_password": "a-brand-new-passphrase"},
+    )
+    assert response.status_code == 401
+
+
 # --- CSRF ---------------------------------------------------------------------------
 
 

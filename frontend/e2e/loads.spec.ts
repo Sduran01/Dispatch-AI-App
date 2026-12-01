@@ -88,12 +88,91 @@ test("a dispatcher enters a load in facility local time, assigns it, and moves i
   await expect(row).toContainText("$2,450.50");
 });
 
-test("dispatching an unassigned load explains what is missing", async ({ page }) => {
+test("the form warns, without blocking, when the truck is busy or another driver's usual truck", async ({ page }) => {
   await registerDispatcher(page);
-  const id = await createLoadViaApi(page);
+  const { driverId, truckId } = await driverWithTruck(page, "Alex Driver", "7");
+  await createLoadViaApi(page, { load_number: "L-4821", driver_id: driverId, truck_id: truckId });
+  await page.request.post("/api/drivers", { data: { full_name: "Bo Free" } });
+
+  await page.goto("/loads/new/manual");
+  await page.getByLabel("Load number").fill("SWAP-1");
+  const pickup = page.getByRole("group", { name: "Stop 1: Pickup 1" });
+  await pickup.getByLabel("Address").fill("100 Main St");
+  await pickup.getByLabel("City").fill("Fresno");
+  await pickup.getByLabel("State").fill("CA");
+  const delivery = page.getByRole("group", { name: "Stop 2: Delivery 1" });
+  await delivery.getByLabel("Address").fill("5 Dock Rd");
+  await delivery.getByLabel("City").fill("Dallas");
+  await delivery.getByLabel("State").fill("TX");
+
+  await page.getByLabel("Driver").click();
+  await page.getByRole("option", { name: "Bo Free" }).click();
+  await expect(page.getByText("Truck already in use")).toHaveCount(0);
+  await page.getByLabel("Truck").click();
+  await page.getByRole("option", { name: "Unit 7" }).click();
+  await expect(page.getByText("Unit 7 is already on load L-4821 (Alex Driver).")).toBeVisible();
+  await expect(page.getByText("Unit 7 is Alex Driver's usual truck.")).toBeVisible();
+
+  // A warning, not a block.
+  await page.getByRole("button", { name: "Create load" }).click();
+  await expect(page.getByRole("heading", { name: "Load SWAP-1" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Driver", exact: true })).toHaveText("Bo Free");
+  await expect(page.getByRole("button", { name: "Truck", exact: true })).toHaveText("Unit 7");
+});
+
+test("a dispatcher assigns a driver in place from the load page, sees who is free, and can undo", async ({ page }) => {
+  await registerDispatcher(page);
+  const { driverId, truckId } = await driverWithTruck(page, "Alex Driver", "7");
+  await createLoadViaApi(page, { load_number: "EARLIER", driver_id: driverId, truck_id: truckId });
+  await page.request.post("/api/drivers", { data: { full_name: "Bo Free" } });
+  const id = await createLoadViaApi(page, { load_number: "NEXT-1" });
   await page.goto(`/loads/${id}`);
-  await page.getByRole("button", { name: "Mark dispatched" }).click();
-  await expect(page.getByText("Assign a driver and a truck before moving the load to dispatched.")).toBeVisible();
+
+  // Unassigned: the next step is assigning, not a dispatch that would fail.
+  await expect(page.getByRole("button", { name: "Mark dispatched" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Assign driver" }).click();
+  const options = page.getByRole("option");
+  await expect(options.filter({ hasText: "Bo Free" })).toContainText("Free");
+  await expect(options.filter({ hasText: "Alex Driver" })).toContainText("Unit 7");
+  await expect(options.filter({ hasText: "Alex Driver" })).toContainText("1 active");
+  await page.getByRole("combobox", { name: "Choose a driver" }).fill("alex");
+  await expect(options).toHaveCount(1);
+  await page.keyboard.press("Enter");
+
+  // One pick: the driver and their truck.
+  await expect(page.getByText("Load NEXT-1 assigned to Alex Driver · Unit 7.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Driver", exact: true })).toHaveText("Alex Driver");
+  await expect(page.getByRole("button", { name: "Truck", exact: true })).toHaveText("Unit 7");
+  await expect(page.getByRole("button", { name: "Mark dispatched" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText("Load NEXT-1 assignment restored.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Driver", exact: true })).toHaveText("Assign driver");
+  await expect(page.getByRole("button", { name: "Assign driver" })).toBeVisible();
+});
+
+test("a dispatcher assigns a driver and a truck from the loads list", async ({ page }) => {
+  await registerDispatcher(page);
+  await page.request.post("/api/trucks", { data: { unit_number: "9" } });
+  await page.request.post("/api/drivers", { data: { full_name: "Bo Free" } });
+  await createLoadViaApi(page, { load_number: "LIST-1" });
+  await page.goto("/loads");
+
+  await page.getByRole("button", { name: "Driver for load LIST-1" }).click();
+  await page.getByRole("option", { name: /Bo Free/ }).click();
+  // Bo has no truck yet, so the truck comes next.
+  await expect(page.getByText("Load LIST-1 assigned to Bo Free. Choose a truck next.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Driver for load LIST-1" })).toHaveText("Bo Free");
+
+  await page.getByRole("button", { name: "Truck for load LIST-1" }).click();
+  await page.getByRole("option", { name: /Unit 9/ }).click();
+  await expect(page.getByText("Load LIST-1 assigned to Unit 9.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Truck for load LIST-1" })).toHaveText("Unit 9");
+
+  // Unassigning is offered while the load is booked.
+  await page.getByRole("button", { name: "Driver for load LIST-1" }).click();
+  await page.getByRole("button", { name: "Unassign driver" }).click();
+  await expect(page.getByRole("button", { name: "Driver for load LIST-1" })).toHaveText("Assign");
 });
 
 test("the form warns about a likely duplicate load number", async ({ page }) => {

@@ -23,9 +23,9 @@ import { queries } from "@/lib/queries";
 const UNFINISHED = { doc_type: "rate_confirmation", unlinked: true } as const;
 
 const READING_STATUS = {
-  processing: { label: "Reading…", className: "bg-sky-100 text-sky-900" },
-  processed: { label: "Ready to review", className: "bg-emerald-100 text-emerald-900" },
-  failed: { label: "Couldn't read", className: "bg-red-100 text-red-900" },
+  processing: { label: "Reading…", className: "bg-sky-100 dark:bg-sky-900/40 text-sky-900 dark:text-sky-200" },
+  processed: { label: "Ready to review", className: "bg-emerald-100 dark:bg-emerald-900/40 text-emerald-900 dark:text-emerald-200" },
+  failed: { label: "Couldn't read", className: "bg-red-100 dark:bg-red-900/40 text-red-900 dark:text-red-200" },
 } as const;
 
 function ReadingStatus({ document }: { document: Document }) {

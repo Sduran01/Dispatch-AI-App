@@ -16,6 +16,8 @@ Features by phase. See `docs/requirements.md` for the details of each feature.
 - [x] New load from a rate confirmation or manual entry
 - [x] Rate confirmation extraction with human review
 - [x] Web app (Next.js) for dispatchers and drivers
+- [x] In-place load assignment from the loads list and load page, with availability and truck-in-use warnings
+- [x] Settings: name, password, sign out everywhere, and light/dark/system theme
 
 ### Next
 

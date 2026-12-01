@@ -23,7 +23,7 @@ Validation errors (`422`) also include `details`, a list of `{loc, msg, type}`.
 
 | Status | Meaning | Example codes |
 |---|---|---|
-| 400 | Request is well-formed but not acceptable | `invalid_join_code`, `driver_not_linkable`, `truck_not_assignable`, `driver_not_assignable`, `driver_inactive`, `assignment_required`, `upload_invalid`, `upload_not_found`, `link_not_allowed`, `document_not_found`, `broker_name_required`, `extraction_not_supported` |
+| 400 | Request is well-formed but not acceptable | `invalid_join_code`, `invalid_current_password`, `driver_not_linkable`, `truck_not_assignable`, `driver_not_assignable`, `driver_inactive`, `assignment_required`, `upload_invalid`, `upload_not_found`, `link_not_allowed`, `document_not_found`, `broker_name_required`, `extraction_not_supported` |
 | 401 | Not authenticated, or session invalid | `not_authenticated`, `invalid_credentials`, `session_expired`, `session_revoked` |
 | 403 | Authenticated but not allowed | `forbidden`, `account_pending`, `account_inactive`, `csrf_origin_rejected` |
 | 404 | Not found, or outside the caller's organization | `not_found` |
@@ -83,6 +83,8 @@ Later features add their own permissions here, such as `loads.create` and `docum
 | POST | `/logout` | Refresh cookie | Revokes the current session and clears cookies (`204`). |
 | POST | `/logout-all` | Authenticated | Revokes every session of the user (`204`). |
 | GET | `/me` | Authenticated | Returns the user, their organization, roles, and permissions. |
+| PATCH | `/me` | Authenticated | `{full_name}`: renames your own account and returns the user. A linked driver record keeps its own name, which the dispatcher manages. |
+| POST | `/password` | Authenticated | `{current_password, new_password}` (new: 12–128 characters). A wrong current password returns `400 invalid_current_password` (not 401, which the frontend treats as an expired session). Revokes every session, then sets new cookies for this one (`204`): other devices are signed out, while their access tokens stay valid until they expire (15 minutes). |
 
 ### 4.2 Organization (`/api/organization`)
 
@@ -177,7 +179,7 @@ Files go straight from the browser to storage (S3; RustFS locally) with presigne
 
 ## 5. Deferred
 
-- Rate limiting for `register`, `login`, and `refresh` (for example AWS WAF or middleware).
+- Rate limiting for `register`, `login`, `refresh`, and `password` (for example AWS WAF or middleware).
 - Email verification and password reset.
 - Personal single-use invitations.
 - Periodic cleanup of expired and revoked refresh tokens.

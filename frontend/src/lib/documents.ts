@@ -21,25 +21,25 @@ export const DOC_TYPE_LABELS: Record<DocType, string> = {
 
 /** Light tag colors per document type (same family as the pickup/delivery cards). */
 export const DOC_TYPE_STYLES: Record<DocType, string> = {
-  rate_confirmation: "bg-indigo-50 text-indigo-800 ring-indigo-200",
-  bol: "bg-teal-50 text-teal-800 ring-teal-200",
-  pod: "bg-emerald-50 text-emerald-800 ring-emerald-200",
-  invoice: "bg-rose-50 text-rose-800 ring-rose-200",
-  lumper_receipt: "bg-orange-50 text-orange-800 ring-orange-200",
-  w9: "bg-slate-100 text-slate-700 ring-slate-200",
-  insurance: "bg-cyan-50 text-cyan-800 ring-cyan-200",
-  registration: "bg-lime-50 text-lime-800 ring-lime-200",
-  cdl: "bg-fuchsia-50 text-fuchsia-800 ring-fuchsia-200",
-  other: "bg-zinc-100 text-zinc-700 ring-zinc-200",
+  rate_confirmation: "bg-indigo-50 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-300 ring-indigo-200 dark:ring-indigo-800",
+  bol: "bg-teal-50 dark:bg-teal-950/40 text-teal-800 dark:text-teal-300 ring-teal-200 dark:ring-teal-800",
+  pod: "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 ring-emerald-200 dark:ring-emerald-800",
+  invoice: "bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 ring-rose-200 dark:ring-rose-800",
+  lumper_receipt: "bg-orange-50 dark:bg-orange-950/40 text-orange-800 dark:text-orange-300 ring-orange-200 dark:ring-orange-800",
+  w9: "bg-slate-100 dark:bg-slate-900/40 text-slate-700 dark:text-slate-300 ring-slate-200 dark:ring-slate-800",
+  insurance: "bg-cyan-50 dark:bg-cyan-950/40 text-cyan-800 dark:text-cyan-300 ring-cyan-200 dark:ring-cyan-800",
+  registration: "bg-lime-50 dark:bg-lime-950/40 text-lime-800 dark:text-lime-300 ring-lime-200 dark:ring-lime-800",
+  cdl: "bg-fuchsia-50 dark:bg-fuchsia-950/40 text-fuchsia-800 dark:text-fuchsia-300 ring-fuchsia-200 dark:ring-fuchsia-800",
+  other: "bg-zinc-100 dark:bg-zinc-900/40 text-zinc-700 dark:text-zinc-300 ring-zinc-200 dark:ring-zinc-800",
 };
 
 export type LinkKind = "load" | "driver" | "truck";
 
 /** Light tag colors per kind of record a document is attached to. */
 export const LINK_STYLES: Record<LinkKind, string> = {
-  load: "bg-sky-50 text-sky-800 ring-sky-200",
-  driver: "bg-violet-50 text-violet-800 ring-violet-200",
-  truck: "bg-amber-50 text-amber-800 ring-amber-200",
+  load: "bg-sky-50 dark:bg-sky-950/40 text-sky-800 dark:text-sky-300 ring-sky-200 dark:ring-sky-800",
+  driver: "bg-violet-50 dark:bg-violet-950/40 text-violet-800 dark:text-violet-300 ring-violet-200 dark:ring-violet-800",
+  truck: "bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 ring-amber-200 dark:ring-amber-800",
 };
 
 export function linkKind(link: { load_id: number | null; driver_id: number | null }): LinkKind {
