@@ -44,7 +44,7 @@ def sees_all(actor: CurrentUser) -> bool:
     return Permission.LOADS_VIEW_ALL in actor.permissions
 
 
-def _driver_scope(actor: CurrentUser) -> int | None:
+def driver_scope(actor: CurrentUser) -> int | None:
     """None for full organization access; otherwise the user whose driver record limits rows."""
     return None if sees_all(actor) else actor.id
 
@@ -84,7 +84,7 @@ async def list_loads(
     return await loads.list_for_org(
         conn,
         actor.organization_id,
-        driver_user=_driver_scope(actor),
+        driver_user=driver_scope(actor),
         statuses=statuses or None,
         driver_id=driver_id,
         truck_id=truck_id,
@@ -96,7 +96,7 @@ async def list_loads(
 
 async def get_load(conn: AsyncConnection, actor: CurrentUser, load_id: int) -> Row:
     """The load with its stops (as ``row["stops"]``), or 404 outside the caller's scope."""
-    load = await loads.get(conn, actor.organization_id, load_id, _driver_scope(actor))
+    load = await loads.get(conn, actor.organization_id, load_id, driver_scope(actor))
     if load is None:
         raise NotFoundError("Load not found.")
     return {**load, "stops": await loads.list_stops(conn, load_id)}

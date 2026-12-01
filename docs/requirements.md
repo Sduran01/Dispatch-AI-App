@@ -57,6 +57,7 @@ The initial application focuses on the dispatcher view.
 ### 5.2 Search
 
 - FR-5: One search box supports keyword and semantic search.
+  - Implemented as a search box in the header (Ctrl+K) with results grouped by loads, drivers, trucks, and documents, and a full results page. Records match by keyword. Documents match by title, by the words in their text (PostgreSQL full-text search), and by meaning (OpenAI embeddings stored with pgvector); the rankings are merged with reciprocal rank fusion. Text comes from the PDF text layer, or for scans and photos from transcription with the OpenAI API. Without an API key, search is keyword-only.
 - FR-6: Users can send search results to the assistant for summarization.
 
 ### 5.3 Application Agent

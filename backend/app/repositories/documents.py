@@ -12,7 +12,7 @@ _UPDATABLE = frozenset({"title", "doc_type"})
 # Documents a user may see when limited to the driver data scope (%(scope_user)s
 # not NULL): ones they uploaded, and ones linked to their own driver record or to
 # a load assigned to it. Soft-deleted documents are always excluded.
-_VISIBLE = """
+VISIBLE = """
     d.organization_id = %(org)s
     AND d.deleted_at IS NULL
     AND (
@@ -33,7 +33,7 @@ _VISIBLE = """
 # restarted mid-read) and can be started again.
 EXTRACTION_STALE_AFTER = "5 minutes"
 
-_COLUMNS = f"""
+COLUMNS = f"""
     d.id, d.title, d.doc_type, d.original_filename, d.mime_type, d.size_bytes, d.sha256,
     d.status, d.processing_error, d.extracted_fields, d.storage_key, d.uploaded_by,
     u.full_name AS uploaded_by_name, d.created_at, d.updated_at,
@@ -88,10 +88,10 @@ async def get(
 ) -> Row | None:
     cur = await conn.execute(
         f"""
-        SELECT {_COLUMNS}
+        SELECT {COLUMNS}
         FROM documents d
         JOIN users u ON u.organization_id = d.organization_id AND u.id = d.uploaded_by
-        WHERE {_VISIBLE} AND d.id = %(id)s
+        WHERE {VISIBLE} AND d.id = %(id)s
         """,  # noqa: S608 - fixed SQL fragments; values are parameters
         {"org": organization_id, "scope_user": scope_user, "id": document_id},
     )
@@ -115,10 +115,10 @@ async def list_for_org(
 ) -> tuple[list[Row], int]:
     cur = await conn.execute(
         f"""
-        SELECT {_COLUMNS}, count(*) OVER () AS total
+        SELECT {COLUMNS}, count(*) OVER () AS total
         FROM documents d
         JOIN users u ON u.organization_id = d.organization_id AND u.id = d.uploaded_by
-        WHERE {_VISIBLE}
+        WHERE {VISIBLE}
           AND (%(doc_type)s::text IS NULL OR d.doc_type = %(doc_type)s)
           AND (%(sha256)s::text IS NULL OR d.sha256 = %(sha256)s)
           AND (%(load_id)s::bigint IS NULL OR EXISTS (

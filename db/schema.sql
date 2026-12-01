@@ -120,10 +120,11 @@ CREATE TABLE public.document_chunks (
     page_number integer,
     content text NOT NULL,
     tsv tsvector GENERATED ALWAYS AS (to_tsvector('english'::regconfig, content)) STORED,
-    embedding public.vector(1536) NOT NULL,
-    embedding_model text NOT NULL,
+    embedding public.vector(1536),
+    embedding_model text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT document_chunks_chunk_index_check CHECK ((chunk_index >= 0)),
+    CONSTRAINT document_chunks_embedding_model_check CHECK (((embedding IS NULL) = (embedding_model IS NULL))),
     CONSTRAINT document_chunks_page_number_check CHECK ((page_number > 0))
 );
 
@@ -181,7 +182,9 @@ CREATE TABLE public.documents (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     deleted_at timestamp with time zone,
+    index_status text DEFAULT 'pending'::text NOT NULL,
     CONSTRAINT documents_doc_type_check CHECK ((doc_type = ANY (ARRAY['rate_confirmation'::text, 'bol'::text, 'pod'::text, 'invoice'::text, 'lumper_receipt'::text, 'w9'::text, 'insurance'::text, 'registration'::text, 'cdl'::text, 'other'::text]))),
+    CONSTRAINT documents_index_status_check CHECK ((index_status = ANY (ARRAY['pending'::text, 'indexed'::text, 'failed'::text]))),
     CONSTRAINT documents_page_count_check CHECK ((page_count >= 0)),
     CONSTRAINT documents_sha256_check CHECK ((sha256 ~ '^[0-9a-f]{64}$'::text)),
     CONSTRAINT documents_size_bytes_check CHECK ((size_bytes >= 0)),
@@ -798,6 +801,20 @@ CREATE INDEX conversations_organization_id_user_id_idx ON public.conversations U
 
 
 --
+-- Name: document_chunks_embedding_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX document_chunks_embedding_idx ON public.document_chunks USING hnsw (embedding public.vector_cosine_ops);
+
+
+--
+-- Name: document_chunks_tsv_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX document_chunks_tsv_idx ON public.document_chunks USING gin (tsv);
+
+
+--
 -- Name: document_links_driver_id_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1178,4 +1195,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261129065406'),
     ('20261129115305'),
     ('20261129180000'),
-    ('20261130090000');
+    ('20261130090000'),
+    ('20261201090000');

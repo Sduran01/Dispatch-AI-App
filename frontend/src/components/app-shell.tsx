@@ -17,6 +17,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { HeaderSearch } from "@/components/search/search-panel";
 import * as api from "@/lib/api/endpoints";
 import type { Permission } from "@/lib/api/types";
 import { useCan, useCurrentUser } from "@/lib/auth";
@@ -154,6 +155,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               );
             })}
           </nav>
+          <HeaderSearch />
           <ThemeToggle />
           <UserMenu />
         </div>

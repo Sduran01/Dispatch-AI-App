@@ -6,7 +6,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, BackgroundTasks, Query, Request, status
 from fastapi.responses import RedirectResponse, Response
 
-from app.api.deps import CurrentUserDep, DbConn, ExtractorDep, S3Dep, SettingsDep
+from app.api.deps import CurrentUserDep, DbConn, ExtractorDep, S3Dep, SearchAIDep, SettingsDep
 from app.schemas.documents import (
     DocType,
     DocumentCreate,
@@ -21,7 +21,7 @@ from app.schemas.documents import (
     UploadRequest,
     UploadResponse,
 )
-from app.services import documents, extraction
+from app.services import documents, extraction, search_index
 from app.services.auth import CurrentUser
 
 router = APIRouter(tags=["documents"])
@@ -92,11 +92,29 @@ async def start_upload(
     response_model_exclude_unset=True,
 )
 async def finalize_upload(
-    body: DocumentCreate, user: CurrentUserDep, conn: DbConn, s3: S3Dep, settings: SettingsDep
+    body: DocumentCreate,
+    user: CurrentUserDep,
+    conn: DbConn,
+    request: Request,
+    background: BackgroundTasks,
+    s3: S3Dep,
+    settings: SettingsDep,
+    ai: SearchAIDep,
 ) -> DocumentResponse:
     """Step 3, after uploading the file to storage: verify it and save the document with
-    its links. Without links, the document is organization-level."""
-    return to_response(await documents.finalize_upload(conn, user, s3, settings, body), user)
+    its links. Without links, the document is organization-level. Its text is then
+    indexed for search in the background."""
+    document = await documents.finalize_upload(conn, user, s3, settings, body)
+    # Runs after the response, once this request's transaction has committed.
+    background.add_task(
+        search_index.index_document,
+        request.app.state.db_pool,
+        s3,
+        settings,
+        ai,
+        document["id"],
+    )
+    return to_response(document, user)
 
 
 @router.get("", response_model=DocumentPage, response_model_exclude_unset=True)

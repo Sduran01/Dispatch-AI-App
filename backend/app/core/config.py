@@ -51,6 +51,15 @@ class Settings(BaseSettings):
     extraction_provider: Literal["openai", "fake"] = "openai"
     extraction_timeout_seconds: float = 90
 
+    # Hybrid search (FR-5). With an OpenAI key, passages are embedded for search by
+    # meaning, and scanned PDFs and photos are transcribed (with extraction_model).
+    # Without one, search is keyword-only. "fake" is for automated tests.
+    search_provider: Literal["openai", "fake"] = "openai"
+    # Any model that supports 1536 dimensions (document_chunks.embedding).
+    embedding_model: str = "text-embedding-3-small"
+    # Passages less similar than this (cosine, 0 to 1) don't count as a match by meaning.
+    search_min_similarity: float = Field(default=0.3, ge=0, le=1)
+
     # Auth
     jwt_secret: SecretStr = Field(min_length=32)
     access_token_ttl_minutes: int = 15

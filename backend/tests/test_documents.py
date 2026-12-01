@@ -103,7 +103,9 @@ def test_upload_flow(dispatcher: TestClient, db: psycopg.Connection) -> None:
     assert document["sha256"] == hashlib.sha256(PDF).hexdigest()  # Computed by the server.
     assert document["links"] == []
     assert document["can_delete"] is True
-    assert dispatcher.get(f"/api/documents/{document['id']}").json() == document
+    fetched = dispatcher.get(f"/api/documents/{document['id']}").json()
+    # Indexing for search (in the background, after the response) touches updated_at.
+    assert {**fetched, "updated_at": None} == {**document, "updated_at": None}
     key = db.execute("SELECT storage_key FROM documents").fetchone()["storage_key"]
     assert key.startswith("orgs/1/documents/")
 

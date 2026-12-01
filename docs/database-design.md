@@ -43,7 +43,7 @@
 
 - Implement foundational B-tree indexes for foreign keys, tenant-scoped retrieval, and common lookup operations.
 - Avoid redundant indexes, including those already created by primary keys and uniqueness constraints.
-- Defer advanced indexes such as GIN and HNSW until the corresponding search functionality is implemented.
+- Add advanced indexes such as GIN and HNSW together with the search functionality that uses them.
 - Introduce additional indexes based on actual query patterns and performance measurements.
 
 ## 4. Migration Strategy
@@ -114,6 +114,8 @@ Users, drivers, and trucks are deactivated, not deleted, so RESTRICT preserves h
 - `load_stops (load_id, stop_order)` is unique and `DEFERRABLE INITIALLY IMMEDIATE`, so stops can be reordered within a single transaction.
 - `document_links` has `CHECK (num_nonnulls(load_id, driver_id, truck_id) = 1)` and `UNIQUE NULLS NOT DISTINCT (document_id, load_id, driver_id, truck_id)`, which together prevent duplicate associations.
 - `document_chunks.tsv` is generated with `to_tsvector('english', content)`.
+- *(deviation, migration `20261201090000`)* `document_chunks.embedding` and `embedding_model` are nullable, with `CHECK ((embedding IS NULL) = (embedding_model IS NULL))`. Without an embedding provider, passages are still stored for keyword search, and embeddings are added later. Searches by meaning only compare embeddings from the configured `embedding_model`.
+- `documents.index_status` (`pending`, `indexed`, `failed`; default `pending`, migration `20261201090000`) tracks indexing for search, separately from `status` (rate confirmation extraction). Existing documents start `pending`.
 
 ### 6.5.1 Registration and Membership (migration `20261129115305`)
 
@@ -137,8 +139,8 @@ Users, drivers, and trucks are deactivated, not deleted, so RESTRICT preserves h
 - Load rules enforced in `services/loads.py`: the status transitions (`TRANSITIONS`), a driver and truck for `dispatched`, `in_transit`, and `delivered`, and no hard deletion of `invoiced` or `paid` loads. Status changes, edits, and deletes lock the load row `FOR UPDATE`; assigning a driver or truck locks it `FOR SHARE` and requires it to be active.
 - Updating a load's stops replaces them all (delete, then insert in list order) in the load's transaction, so stop ids change. Nothing references stop ids.
 - Brokers are matched by `mc_number` or `dot_number` and created only when neither matches; existing broker rows are never updated through loads. A concurrent insert of the same broker is resolved by matching again after the unique violation.
-- Documents: `storage_key` is `orgs/{organization_id}/documents/{uuid}`. The service records a document only after reading the stored object and checking its size and file signature, and computes `sha256` itself. `documents (organization_id, sha256)` serves the duplicate warning, which never blocks an upload. `page_count` and `extracted_text` stay empty until search is implemented.
-- Rate confirmation extraction uses `documents.status`: `uploaded` → `processing` → `processed` or `failed` (with a user-facing `processing_error`). `extracted_fields` holds `{fields, flags, model, extracted_at}`. Starting a read is a conditional `UPDATE … WHERE status <> 'processing'`, so a read cannot start twice; a read still `processing` after 5 minutes (`updated_at`) is treated as failed and may restart. The model call runs after the request's transaction commits, with its own short transactions. The search slice may need a separate status for indexing.
+- Documents: `storage_key` is `orgs/{organization_id}/documents/{uuid}`. The service records a document only after reading the stored object and checking its size and file signature, and computes `sha256` itself. `documents (organization_id, sha256)` serves the duplicate warning, which never blocks an upload. `page_count` and `extracted_text` are filled in when the document is indexed for search.
+- Rate confirmation extraction uses `documents.status`: `uploaded` → `processing` → `processed` or `failed` (with a user-facing `processing_error`). `extracted_fields` holds `{fields, flags, model, extracted_at}`. Starting a read is a conditional `UPDATE … WHERE status <> 'processing'`, so a read cannot start twice; a read still `processing` after 5 minutes (`updated_at`) is treated as failed and may restart. The model call runs after the request's transaction commits, with its own short transactions. Indexing for search uses `index_status` instead.
 - Document visibility in the driver data scope (no `documents.view_all`): documents the user uploaded, and documents linked to their driver record or to a load whose `driver_id` is that record. Every document query also filters `deleted_at IS NULL`.
 - VINs are format-checked by the API (17 characters, no `I`/`O`/`Q`, uppercase) but not unique.
 - Driver availability is derived from active loads and stop windows. There is no availability table in the MVP.
@@ -149,8 +151,8 @@ Users, drivers, and trucks are deactivated, not deleted, so RESTRICT preserves h
 - Foreign keys are indexed unless an existing primary key or unique constraint already starts with the foreign key columns, such as `UNIQUE (organization_id, id)`, `PRIMARY KEY (user_id, role_id)`, or `PRIMARY KEY (document_id, chunk_index)`.
 - Exception: `user_roles.role_id` is not indexed. Roles are global, are never deleted, and nothing queries user roles by role.
 - Additional lookup indexes: `loads (organization_id, status)` and `loads (organization_id, load_number)`, `documents (organization_id, sha256)` for duplicate-upload detection, and `messages (conversation_id, id)` for ordered message retrieval.
+- Search (migration `20261201090000`): GIN on `document_chunks.tsv` and HNSW (`vector_cosine_ops`) on `document_chunks.embedding`. Searches by meaning filter by organization and data scope after the HNSW scan, so they set `hnsw.iterative_scan = relaxed_order` (pgvector 0.8+) to keep scanning until enough rows pass the filter. Record search (loads, drivers, trucks) and title search use `ILIKE` without an index; that suits small fleets, and trigram indexes (`pg_trgm`) can be added if it gets slow.
 
 ### 6.8 Deferred
 
-- GIN index on `document_chunks.tsv` and HNSW index on `document_chunks.embedding`, until search is implemented.
 - A least-privilege application database role and row-level security as defense in depth.

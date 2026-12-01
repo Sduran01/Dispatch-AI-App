@@ -2,7 +2,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MoreHorizontalIcon, PlusIcon } from "lucide-react";
-import { useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/app-shell";
@@ -21,6 +21,7 @@ import type { ActiveStatus, Truck, TruckCreate } from "@/lib/api/types";
 import { RequirePermission } from "@/lib/auth";
 import { EQUIPMENT_LABELS } from "@/lib/labels";
 import { queries } from "@/lib/queries";
+import { useFocusParam } from "@/lib/use-focus-param";
 
 import { TruckFormDialog } from "./truck-form-dialog";
 
@@ -37,6 +38,21 @@ function TrucksScreen() {
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const { data = [], isPending, error } = useQuery(queries.trucks(status));
   const close = () => setDialog(null);
+
+  // Opened from search (/trucks?truck=ID): show that truck's details.
+  const [focusId, clearFocus] = useFocusParam("truck");
+  const { data: everyone } = useQuery({ ...queries.trucks("all"), enabled: focusId !== null });
+  useEffect(() => {
+    if (focusId === null || !everyone) return;
+    const truck = everyone.find((item) => item.id === focusId);
+    if (truck) {
+      /* eslint-disable react-hooks/set-state-in-effect -- reacting to the URL once */
+      if (!truck.is_active) setStatus("inactive");
+      setDialog({ kind: "edit", truck });
+      /* eslint-enable react-hooks/set-state-in-effect */
+    }
+    clearFocus();
+  }, [focusId, everyone, clearFocus]);
 
   // Truck changes also show up on drivers (their current truck).
   async function refresh() {
@@ -175,7 +191,9 @@ function TrucksScreen() {
 export default function TrucksPage() {
   return (
     <RequirePermission permission="trucks.manage">
-      <TrucksScreen />
+      <Suspense>
+        <TrucksScreen />
+      </Suspense>
     </RequirePermission>
   );
 }

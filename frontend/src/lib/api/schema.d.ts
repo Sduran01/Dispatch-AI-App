@@ -150,7 +150,8 @@ export interface paths {
         /**
          * Finalize Upload
          * @description Step 3, after uploading the file to storage: verify it and save the document with
-         *     its links. Without links, the document is organization-level.
+         *     its links. Without links, the document is organization-level. Its text is then
+         *     indexed for search in the background.
          */
         post: operations["finalize_upload_api_documents_post"];
         delete?: never;
@@ -565,6 +566,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Everything
+         * @description Search loads, drivers, trucks, and documents at once.
+         *
+         *     Records match when every word of `q` appears in them. Documents also match by the
+         *     words in their text and, when an embedding provider is configured, by meaning
+         *     (`semantic` true). Each group returns up to `limit` results, best first, and
+         *     `has_more` when there are more. Drivers and trucks are only searched with
+         *     drivers.manage and trucks.manage; loads and documents follow the caller's scope.
+         */
+        get: operations["search_everything_api_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/trucks": {
         parameters: {
             query?: never;
@@ -742,6 +769,38 @@ export interface components {
             /** Upload Token */
             upload_token: string;
         };
+        /** DocumentHit */
+        DocumentHit: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Doc Type
+             * @enum {string}
+             */
+            doc_type: "rate_confirmation" | "bol" | "pod" | "invoice" | "lumper_receipt" | "w9" | "insurance" | "registration" | "cdl" | "other";
+            /** Id */
+            id: number;
+            /** Links */
+            links: components["schemas"]["LinkOut"][];
+            /** Matched */
+            matched: ("title" | "text" | "meaning")[];
+            /** Page Number */
+            page_number: number | null;
+            /** Snippet */
+            snippet: components["schemas"]["SnippetPart"][];
+            /** Title */
+            title: string;
+        };
+        /** DocumentHits */
+        DocumentHits: {
+            /** Has More */
+            has_more: boolean;
+            /** Items */
+            items: components["schemas"]["DocumentHit"][];
+        };
         /** DocumentPage */
         DocumentPage: {
             /** Items */
@@ -833,6 +892,26 @@ export interface components {
             full_name: string;
             /** Phone */
             phone?: string | null;
+        };
+        /** DriverHit */
+        DriverHit: {
+            /** Full Name */
+            full_name: string;
+            /** Id */
+            id: number;
+            /** Is Active */
+            is_active: boolean;
+            /** Phone */
+            phone: string | null;
+            /** Truck Unit Number */
+            truck_unit_number: string | null;
+        };
+        /** DriverHits */
+        DriverHits: {
+            /** Has More */
+            has_more: boolean;
+            /** Items */
+            items: components["schemas"]["DriverHit"][];
         };
         /** DriverRef */
         DriverRef: {
@@ -1014,6 +1093,37 @@ export interface components {
             truck_id?: number | null;
             /** Weight Lbs */
             weight_lbs?: number | null;
+        };
+        /** LoadHit */
+        LoadHit: {
+            /** Broker Name */
+            broker_name: string | null;
+            /** Destination */
+            destination: string | null;
+            /** Driver Name */
+            driver_name: string | null;
+            /** Id */
+            id: number;
+            /** Load Number */
+            load_number: string;
+            /** Origin */
+            origin: string | null;
+            /** Pickup At */
+            pickup_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "booked" | "dispatched" | "in_transit" | "delivered" | "invoiced" | "paid" | "cancelled";
+            /** Truck Unit Number */
+            truck_unit_number: string | null;
+        };
+        /** LoadHits */
+        LoadHits: {
+            /** Has More */
+            has_more: boolean;
+            /** Items */
+            items: components["schemas"]["LoadHit"][];
         };
         /** LoadPage */
         LoadPage: {
@@ -1238,6 +1348,24 @@ export interface components {
             /** @description Present when the account is active and logged in. */
             user?: components["schemas"]["MeResponse"] | null;
         };
+        /** SearchResponse */
+        SearchResponse: {
+            documents: components["schemas"]["DocumentHits"];
+            drivers: components["schemas"]["DriverHits"];
+            loads: components["schemas"]["LoadHits"];
+            /** Query */
+            query: string;
+            /** Semantic */
+            semantic: boolean;
+            trucks: components["schemas"]["TruckHits"];
+        };
+        /** SnippetPart */
+        SnippetPart: {
+            /** Match */
+            match: boolean;
+            /** Text */
+            text: string;
+        };
         /** StatusChange */
         StatusChange: {
             /**
@@ -1326,6 +1454,28 @@ export interface components {
             unit_number: string;
             /** Vin */
             vin?: string | null;
+        };
+        /** TruckHit */
+        TruckHit: {
+            /** Driver Names */
+            driver_names: string | null;
+            /** Equipment Type */
+            equipment_type: ("dry_van" | "reefer" | "flatbed" | "step_deck" | "power_only" | "box_truck" | "hotshot" | "other") | null;
+            /** Id */
+            id: number;
+            /** Is Active */
+            is_active: boolean;
+            /** Plate */
+            plate: string | null;
+            /** Unit Number */
+            unit_number: string;
+        };
+        /** TruckHits */
+        TruckHits: {
+            /** Has More */
+            has_more: boolean;
+            /** Items */
+            items: components["schemas"]["TruckHit"][];
         };
         /** TruckResponse */
         TruckResponse: {
@@ -2645,6 +2795,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_everything_api_search_get: {
+        parameters: {
+            query: {
+                q: string;
+                /** @description Results per group. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResponse"];
+                };
             };
             /** @description Validation Error */
             422: {

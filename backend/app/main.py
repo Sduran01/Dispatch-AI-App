@@ -13,6 +13,7 @@ from app.core.db import create_pool
 from app.core.errors import register_exception_handlers
 from app.core.storage import create_s3_client
 from app.extraction.extractors import get_extractor
+from app.search.providers import get_search_ai
 
 
 @asynccontextmanager
@@ -23,6 +24,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.db_pool = pool
     app.state.s3 = create_s3_client(settings)
     app.state.extractor = get_extractor(settings)  # None when extraction is off.
+    app.state.search_ai = get_search_ai(settings)  # Keyword-only without a provider.
     try:
         yield
     finally:

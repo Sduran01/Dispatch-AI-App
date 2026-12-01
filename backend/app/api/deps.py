@@ -16,6 +16,7 @@ from app.core.errors import AuthenticationError, ForbiddenError
 from app.core.permissions import Permission
 from app.core.storage import get_s3
 from app.extraction.extractors import Extractor
+from app.search.providers import SearchAI
 from app.services import auth
 from app.services.auth import CurrentUser
 
@@ -31,6 +32,13 @@ def get_extractor(request: Request) -> Extractor | None:
 
 
 ExtractorDep = Annotated[Extractor | None, Depends(get_extractor)]
+
+
+def get_search_ai(request: Request) -> SearchAI:
+    return request.app.state.search_ai
+
+
+SearchAIDep = Annotated[SearchAI, Depends(get_search_ai)]
 
 
 async def get_current_user(

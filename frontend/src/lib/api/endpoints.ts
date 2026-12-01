@@ -24,6 +24,7 @@ import type {
   ProfileUpdate,
   RegisterRequest,
   RegisterResponse,
+  SearchResults,
   Truck,
   TruckCreate,
   TruckUpdate,
@@ -127,4 +128,9 @@ export const documents = {
   remove: (id: number) => request<void>(`/api/documents/${id}`, { method: "DELETE" }),
   /** Start reading a rate confirmation in the background (poll `get` for the result). */
   extract: (id: number) => request<Document>(`/api/documents/${id}/extract`, { method: "POST" }),
+};
+
+export const search = {
+  query: (q: string, limit: number) =>
+    request<SearchResults>("/api/search", { query: { q, limit: limit.toString() } }),
 };

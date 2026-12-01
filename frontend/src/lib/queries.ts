@@ -41,4 +41,11 @@ export const queries = {
   document: (id: number) =>
     queryOptions({ queryKey: ["documents", "detail", id], queryFn: () => api.documents.get(id) }),
   load: (id: number) => queryOptions({ queryKey: ["loads", "detail", id], queryFn: () => api.loads.get(id) }),
+  search: (q: string, limit: number) =>
+    queryOptions({
+      queryKey: ["search", q, limit],
+      queryFn: () => api.search.query(q, limit),
+      enabled: q.trim().length > 0,
+      staleTime: 30_000,
+    }),
 };

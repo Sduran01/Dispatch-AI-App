@@ -68,6 +68,7 @@ def main() -> None:
         S3_BUCKET=f"{bucket}-test",  # Created by storage-init; keeps test files out of dev.
         APP_ENV="test",
         EXTRACTION_PROVIDER="fake",  # Never call OpenAI from browser tests.
+        SEARCH_PROVIDER="fake",
         OPENAI_API_KEY="",
         COOKIE_SECURE="false",
         CORS_ORIGINS=json.dumps([args.origin]),

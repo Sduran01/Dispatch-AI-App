@@ -58,6 +58,12 @@ export type DocumentFilters = {
 
 export type AttachedTo = "load" | "driver" | "truck" | "none";
 
+export type SearchResults = Schemas["SearchResponse"];
+export type LoadHit = Schemas["LoadHit"];
+export type DriverHit = Schemas["DriverHit"];
+export type TruckHit = Schemas["TruckHit"];
+export type DocumentHit = Schemas["DocumentHit"];
+
 export type LoadFilters = {
   status?: LoadStatus[];
   driver_id?: number;

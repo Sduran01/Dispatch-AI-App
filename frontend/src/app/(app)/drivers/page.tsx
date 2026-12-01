@@ -2,7 +2,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MoreHorizontalIcon, PlusIcon } from "lucide-react";
-import { useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/app-shell";
@@ -21,6 +21,7 @@ import * as api from "@/lib/api/endpoints";
 import type { ActiveStatus, Driver, DriverCreate } from "@/lib/api/types";
 import { RequirePermission } from "@/lib/auth";
 import { queries } from "@/lib/queries";
+import { useFocusParam } from "@/lib/use-focus-param";
 
 import { DriverFormDialog } from "./driver-form-dialog";
 
@@ -37,6 +38,21 @@ function DriversScreen() {
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const { data = [], isPending, error } = useQuery(queries.drivers(status));
   const close = () => setDialog(null);
+
+  // Opened from search (/drivers?driver=ID): show that driver's details.
+  const [focusId, clearFocus] = useFocusParam("driver");
+  const { data: everyone } = useQuery({ ...queries.drivers("all"), enabled: focusId !== null });
+  useEffect(() => {
+    if (focusId === null || !everyone) return;
+    const driver = everyone.find((item) => item.id === focusId);
+    if (driver) {
+      /* eslint-disable react-hooks/set-state-in-effect -- reacting to the URL once */
+      if (!driver.is_active) setStatus("inactive");
+      setDialog({ kind: "edit", driver });
+      /* eslint-enable react-hooks/set-state-in-effect */
+    }
+    clearFocus();
+  }, [focusId, everyone, clearFocus]);
 
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: ["drivers"] });
@@ -192,7 +208,9 @@ function DriversScreen() {
 export default function DriversPage() {
   return (
     <RequirePermission permission="drivers.manage">
-      <DriversScreen />
+      <Suspense>
+        <DriversScreen />
+      </Suspense>
     </RequirePermission>
   );
 }

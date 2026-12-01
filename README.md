@@ -16,11 +16,11 @@ The feature roadmap (MVP and later) is in [`docs/roadmap.md`](docs/roadmap.md).
 - Rate confirmation extraction: uploaded rate confirmations are read in the background with the OpenAI API (PDF text and page images, so scans work), and the review form opens filled in with missing or uncertain fields highlighted. The broker is optional and linked only by MC/DOT. Accuracy is measured with a local evaluation script.
 - Frontend foundation: Next.js app for login, registration, joining with a code or invite link, join requests, the organization's join code, trucks, drivers, and the driver's profile. Playwright end-to-end tests run against the real backend.
 - Settings and dark mode: users change their name and password and sign out everywhere; the theme (light, dark, or system) is saved per browser and applied before the page paints.
+- Hybrid search: one search box in the header (Ctrl+K / ⌘K) finds loads, drivers, trucks, and documents as you type, with a full results page at `/search`. Documents are found by title, by the words in them (PostgreSQL full-text search), and by meaning (OpenAI embeddings in pgvector), merged into one ranking. Uploaded documents are indexed in the background: text PDFs are read with pypdf, and scans and photos are transcribed with the OpenAI API. Without an API key, search is keyword-only.
 
 **Next slices, in order** (each slice now ships its backend and its screens together)
 
-1. Hybrid search: full-text and pgvector.
-2. Read-only application agent (LangGraph).
+1. Read-only application agent (LangGraph), including sending search results to it (FR-6).
 
 Each slice is planned and approved before implementation. API conventions and permissions are recorded in `docs/api-design.md`.
 
@@ -105,6 +105,13 @@ To measure extraction accuracy on real rate confirmations, put them in `backend/
 cd backend
 uv run python -m evals.extraction --draft   # writes expected.draft.json to review
 uv run python -m evals.extraction           # compares against expected.json
+```
+
+Search by meaning and transcription of scanned documents use the same key (`EMBEDDING_MODEL`, default `text-embedding-3-small`; transcription uses `EXTRACTION_MODEL`). Without a key, search is keyword-only. New uploads are indexed in the background; to index documents uploaded before search existed, or left unindexed by a restart, and to add embeddings after setting a key, run (safe to repeat):
+
+```bash
+cd backend
+uv run python -m scripts.index_documents                 # add --retry-failed to retry failures
 ```
 
 `CORS_ORIGINS` is required. It lists the browser origins that may call the API with cookies, and the CSRF check rejects `POST`, `PUT`, `PATCH`, and `DELETE` requests from any other origin. The development value in `.env.example` allows the frontend (`http://localhost:3000`) and Swagger UI, which the API serves itself (`http://localhost:8000` and `http://127.0.0.1:8000`). In production, list only the deployed frontend origin. `*` is rejected.

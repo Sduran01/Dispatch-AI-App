@@ -172,10 +172,25 @@ Files go straight from the browser to storage (S3; RustFS locally) with presigne
 | PATCH | `/{id}` | `documents.manage` | `title`, `doc_type`. |
 | POST | `/{id}/links` | `documents.manage` | Attach to a load, driver, or truck in the organization. Already attached: `409 link_exists`. |
 | DELETE | `/{id}/links/{link_id}` | `documents.manage`, or the uploader | Detach; the document stays. Uploaders without `documents.manage` (drivers) can detach only links to records they can see (`404` otherwise). |
-| DELETE | `/{id}` | `documents.manage`, or the uploader | Soft delete (`204`): hidden from every view, duplicate check, and (later) search. The file stays in storage. |
+| DELETE | `/{id}` | `documents.manage`, or the uploader | Soft delete (`204`): hidden from every view, duplicate check, and search. The file stays in storage. |
 | POST | `/{id}/extract` | `loads.create` + `documents.upload` | Start reading a rate confirmation in the background (`202`); poll `GET /{id}`. Calling it again retries a failed read and does nothing while a read is in progress. Other document types: `400 extraction_not_supported`. No OpenAI key configured: `503 extraction_unavailable`. |
 
 **Extraction results:** rate confirmation responses include `extraction {status, error, fields, flags}` for users with `loads.view_all` only, since `fields` contains the rate. `status` is `not_started`, `processing`, `processed`, or `failed` (a read still processing after 5 minutes reports `failed` and can be retried). `fields` has the New load form's shape with facility-local times (`"2026-12-01T08:00"`); `flags` is a list of `{field, reason}` with `reason` `missing`, `uncertain`, or `invalid`, and `field` such as `rate` or `stops.0.window_start`. Reading never creates a load (FR-4).
+
+**Indexing for search:** after `POST ` saves a document, its text is indexed in the background (see 4.7); the response does not wait for it.
+
+### 4.7 Search (`/api/search`)
+
+| Method | Path | Permission | Description |
+|---|---|---|---|
+| GET | `?q=&limit=` | Authenticated (scoped) | Loads, drivers, trucks, and documents at once (FR-5). `q` is 1–200 characters (up to 8 words are used); `limit` (1–20, default 5) applies per group. Returns `{query, semantic, loads, drivers, trucks, documents}`, each group `{items, has_more}`, best first. |
+
+- **Records** match when every word of `q` appears in them, case-insensitively and as part of a word (`482` finds load `L-4821`). Loads: load number, broker name, MC, and DOT, broker contact, commodity, notes, equipment, status, stops (facility, address, city, state, ZIP, reference), driver, and truck; exact load numbers first, then ones ending and starting with `q`. Drivers: name, phone (with or without punctuation), CDL number, and truck. Trucks: unit number, VIN, plate, equipment, and current drivers.
+- **Documents** are ranked by reciprocal rank fusion of three lists: title, file name, and type (every word); full-text search of the document's text (every word in a passage or the title, English stemming, so `received` finds `receiver`); and similarity of meaning (embeddings, cosine similarity at least `SEARCH_MIN_SIMILARITY`, default 0.3). Each hit has `matched` (`title`, `text`, `meaning`), the passage's `page_number`, and `snippet`, a list of `{text, match}` segments with the matched words marked.
+- **Scope:** loads and documents follow the caller's data scope before ranking; drivers and trucks are searched only with `drivers.manage` and `trucks.manage` (otherwise their groups are empty). Rates are never searched or returned.
+- **Without an embedding provider** (no `OPENAI_API_KEY`), `semantic` is `false` and documents match by title and words only. If the query embedding fails or takes over 5 seconds, that request falls back the same way.
+
+**Indexing:** after each upload, the document's text is read (pypdf for text PDFs; scans and photos are transcribed by the OpenAI API), split into passages, and embedded in the background. See `services/search_index.py` and `search/text.py`.
 
 ## 5. Deferred
 
@@ -185,4 +200,7 @@ Files go straight from the browser to storage (S3; RustFS locally) with presigne
 - Periodic cleanup of expired and revoked refresh tokens.
 - Cleanup of files uploaded to storage but never saved as documents (abandoned uploads), e.g. with a storage lifecycle rule.
 - Restoring soft-deleted documents.
+- A queue for indexing documents (it runs as a background task in the API process; documents left `pending` by a restart are picked up by `scripts.index_documents`).
+- Pagination of search results beyond 20 per group.
+- Scan detection per page: a PDF is judged as a whole, so a packet with a typed page and several scanned pages counts as text, and the scanned pages are not transcribed. Deciding per page (pypdf text where present, transcription for the rest) would fix it.
 - A grace period for refreshes from several tabs at once, if reuse detection logs users out in practice.

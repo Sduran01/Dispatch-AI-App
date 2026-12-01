@@ -79,7 +79,7 @@ def _label(link: Row) -> str:
     return f"Unit {link['unit_number']}"
 
 
-async def _with_links(conn: AsyncConnection, actor: CurrentUser, rows: list[Row]) -> list[Row]:
+async def with_links(conn: AsyncConnection, actor: CurrentUser, rows: list[Row]) -> list[Row]:
     if not rows:
         return []
     links = await documents.links_for(
@@ -175,7 +175,7 @@ async def start_upload(
         "upload_token": token,
         "url": post["url"],
         "fields": post["fields"],
-        "duplicates": await _with_links(conn, actor, duplicates),
+        "duplicates": await with_links(conn, actor, duplicates),
     }
 
 
@@ -250,11 +250,11 @@ async def list_documents(
     rows, total = await documents.list_for_org(
         conn, actor.organization_id, scope_user=scope_user(actor), **filters
     )
-    return await _with_links(conn, actor, rows), total
+    return await with_links(conn, actor, rows), total
 
 
 async def get_document(conn: AsyncConnection, actor: CurrentUser, document_id: int) -> Row:
-    (row,) = await _with_links(conn, actor, [await _visible(conn, actor, document_id)])
+    (row,) = await with_links(conn, actor, [await _visible(conn, actor, document_id)])
     return row
 
 

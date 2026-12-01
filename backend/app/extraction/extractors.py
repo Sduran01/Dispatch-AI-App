@@ -66,7 +66,7 @@ Rules:
   the other fields null or empty."""
 
 
-def _file_part(content: bytes, mime_type: str, filename: str) -> dict:
+def file_part(content: bytes, mime_type: str, filename: str) -> dict:
     data = base64.b64encode(content).decode()
     if mime_type == "application/pdf":
         # PDFs are given to the model as text plus page images, so scans work too.
@@ -89,7 +89,7 @@ def build_request(
             {
                 "role": "user",
                 "content": [
-                    _file_part(content, mime_type, filename),
+                    file_part(content, mime_type, filename),
                     {"type": "input_text", "text": "Extract the load details from this document."},
                 ],
             }

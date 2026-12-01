@@ -18,10 +18,10 @@ Features by phase. See `docs/requirements.md` for the details of each feature.
 - [x] Web app (Next.js) for dispatchers and drivers
 - [x] In-place load assignment from the loads list and load page, with availability and truck-in-use warnings
 - [x] Settings: name, password, sign out everywhere, and light/dark/system theme
+- [x] Hybrid search (keyword and semantic) across loads, drivers, trucks, and documents
 
 ### Next
 
-- [ ] Hybrid search (keyword and semantic)
 - [ ] Read-only assistant that answers questions and drafts messages
 - [ ] Deployment (Docker, AWS)
 
