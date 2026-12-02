@@ -1,7 +1,16 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ExternalLinkIcon, FileTextIcon, InfoIcon, Loader2Icon, OctagonXIcon, PanelLeftCloseIcon, PanelLeftOpenIcon } from "lucide-react";
+import {
+  ChevronDownIcon,
+  ChevronUpIcon,
+  ExternalLinkIcon,
+  FileTextIcon,   InfoIcon,
+  Loader2Icon,
+  OctagonXIcon,
+  PanelLeftCloseIcon,
+  PanelLeftOpenIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -31,9 +40,10 @@ function DocumentViewer({ document, onCollapse }: { document: Document; onCollap
           <a href={url} target="_blank" rel="noreferrer" className="flex items-center gap-1 px-1 text-muted-foreground hover:underline">
             Open <ExternalLinkIcon className="size-3" />
           </a>
-          {/* Collapsing is for side-by-side (desktop) layouts only. */}
-          <Button variant="ghost" size="icon-sm" onClick={onCollapse} className="hidden lg:inline-flex" aria-label="Hide preview" title="Hide preview">
-            <PanelLeftCloseIcon />
+          {/* Desktop: collapses to a rail beside the form. Smaller screens: to a bar above it. */}
+          <Button variant="ghost" size="icon-sm" onClick={onCollapse} aria-label="Hide preview" title="Hide preview">
+            <PanelLeftCloseIcon className="max-lg:hidden" />
+            <ChevronUpIcon className="lg:hidden" />
           </Button>
         </div>
       </div>
@@ -43,6 +53,19 @@ function DocumentViewer({ document, onCollapse }: { document: Document; onCollap
         // eslint-disable-next-line @next/next/no-img-element -- a short-lived storage URL, not an optimizable asset
         <img src={url} alt={`Rate confirmation: ${document.title}`} className="min-h-0 flex-1 object-contain" />
       )}
+    </div>
+  );
+}
+
+/** The collapsed preview on smaller screens: a bar above the form that brings it back. */
+function PreviewBar({ document, onExpand }: { document: Document; onExpand: () => void }) {
+  return (
+    <div className="flex items-center gap-2 rounded-lg border bg-background p-1.5 pl-3 text-sm">
+      <FileTextIcon className="size-4 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 flex-1 truncate font-medium">{document.title}</span>
+      <Button variant="outline" size="sm" onClick={onExpand}>
+        <ChevronDownIcon /> Show preview
+      </Button>
     </div>
   );
 }
@@ -195,18 +218,24 @@ function Review({ documentId }: { documentId: number }) {
         </Alert>
       )}
       <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-        {/* The document stays in view while scrolling through the form. On desktop it
-            collapses to a rail so the form gets the full width, as in manual entry. */}
+        {/* The document stays in view while scrolling through the form (below the sticky
+            header, h-14). On desktop it collapses to a rail so the form gets the full
+            width, as in manual entry; on smaller screens, to a bar above the form. */}
         <div
           className={cn(
-            "relative h-[70vh] shrink-0 motion-safe:transition-[width] motion-safe:duration-300 motion-safe:ease-out lg:sticky lg:top-4 lg:h-[calc(100vh-2rem)]",
-            collapsed ? "lg:w-11" : "lg:w-[calc(50%-0.75rem)]",
+            "relative shrink-0 motion-safe:transition-[width] motion-safe:duration-300 motion-safe:ease-out lg:sticky lg:top-18 lg:h-[calc(100vh-5.5rem)]",
+            collapsed ? "lg:w-11" : "h-[65vh] lg:w-[calc(50%-0.75rem)]",
           )}
         >
+          {collapsed && (
+            <div className="lg:hidden">
+              <PreviewBar document={document} onExpand={() => setCollapsed(false)} />
+            </div>
+          )}
           <div
             className={cn(
               "h-full transition-[opacity,visibility] duration-200",
-              collapsed && "lg:pointer-events-none lg:invisible lg:opacity-0",
+              collapsed && "max-lg:hidden lg:pointer-events-none lg:invisible lg:opacity-0",
             )}
           >
             <DocumentViewer document={document} onCollapse={() => setCollapsed(true)} />

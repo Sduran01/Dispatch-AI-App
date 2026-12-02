@@ -323,7 +323,8 @@ export function PickTrigger({
       type="button"
       {...props}
       className={cn(
-        "group -mx-1.5 inline-flex max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 text-left text-sm transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=open]:bg-muted",
+        // max-w adds back the negative margin (-mx-1.5), or the button is squeezed by it.
+        "group -mx-1.5 inline-flex max-w-[calc(100%+0.75rem)] items-center gap-1 rounded-md px-1.5 py-0.5 text-left text-sm transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=open]:bg-muted",
         value
           ? "hover:bg-muted"
           : "border border-dashed border-muted-foreground/40 text-muted-foreground hover:border-primary hover:bg-primary/5 hover:text-primary",

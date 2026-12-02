@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { StopBrief } from "@/lib/api/types";
+import type { LoadSummary, StopBrief } from "@/lib/api/types";
 import { useCan } from "@/lib/auth";
 import { formatRate, LOAD_TABS, type LoadTab } from "@/lib/loads";
 import { queries } from "@/lib/queries";
@@ -35,11 +35,75 @@ function Place({ stop }: { stop: StopBrief | null | undefined }) {
   );
 }
 
+function DriverCell({ load, canAssign }: { load: LoadSummary; canAssign: boolean }) {
+  if (!(canAssign && isAssignableInline(load))) return <>{load.driver?.full_name ?? "—"}</>;
+  return (
+    <DriverPicker
+      load={load}
+      trigger={
+        <PickTrigger value={load.driver?.full_name} placeholder="Assign" aria-label={`Driver for load ${load.load_number}`} />
+      }
+    />
+  );
+}
+
+function TruckCell({ load, canAssign }: { load: LoadSummary; canAssign: boolean }) {
+  const unit = load.truck && `Unit ${load.truck.unit_number}`;
+  if (!(canAssign && isAssignableInline(load))) return <>{unit ?? "—"}</>;
+  return (
+    <TruckPicker
+      load={load}
+      trigger={<PickTrigger value={unit} placeholder="Assign" aria-label={`Truck for load ${load.load_number}`} />}
+    />
+  );
+}
+
+/** One load as a card, for screens too narrow for the table (below lg). */
+function LoadCard({ load, seesAll, canAssign }: { load: LoadSummary; seesAll: boolean; canAssign: boolean }) {
+  return (
+    <li className="relative flex flex-col gap-3 p-4 transition-colors has-[a:hover]:bg-muted/40" data-testid="load-card">
+      <div className="flex items-start justify-between gap-3">
+        {/* The link covers the card; the pickers sit above it (relative z-10). */}
+        <Link href={`/loads/${load.id}`} className="font-medium after:absolute after:inset-0">
+          {load.load_number}
+        </Link>
+        <StatusBadge status={load.status} />
+      </div>
+      <div className="grid grid-cols-2 gap-3 text-sm">
+        <div className="min-w-0">
+          <p className="text-xs text-muted-foreground">Pickup</p>
+          <Place stop={load.first_pickup} />
+        </div>
+        <div className="min-w-0">
+          <p className="text-xs text-muted-foreground">Delivery</p>
+          <Place stop={load.last_delivery} />
+        </div>
+        {seesAll && (
+          <div className="relative z-10 min-w-0">
+            <p className="text-xs text-muted-foreground">Driver</p>
+            <DriverCell load={load} canAssign={canAssign} />
+          </div>
+        )}
+        <div className="relative z-10 min-w-0">
+          <p className="text-xs text-muted-foreground">Truck</p>
+          <TruckCell load={load} canAssign={canAssign} />
+        </div>
+      </div>
+      {(load.broker_name || seesAll) && (
+        <div className="flex items-center justify-between gap-3 text-sm text-muted-foreground">
+          <span className="truncate">{load.broker_name ?? "No broker"}</span>
+          {seesAll && <span className="shrink-0 font-medium text-foreground tabular-nums">{formatRate(load.rate)}</span>}
+        </div>
+      )}
+    </li>
+  );
+}
+
 function DriverFilter({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const { data = [] } = useQuery(queries.drivers("all"));
   return (
     <Select value={value} onValueChange={onChange}>
-      <SelectTrigger className="w-52" aria-label="Filter by driver">
+      <SelectTrigger className="w-full sm:w-52" aria-label="Filter by driver">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -85,7 +149,7 @@ export default function LoadsPage() {
           )
         }
       />
-      <div className="mb-4 flex flex-wrap items-center gap-3">
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
         <Tabs value={tab} onValueChange={(value) => setTab(value as LoadTab)}>
           <TabsList aria-label="Filter by status">
             {Object.entries(LOAD_TABS).map(([key, value]) => (
@@ -103,7 +167,12 @@ export default function LoadsPage() {
         empty={items.length === 0}
         emptyText={seesAll ? "No loads here yet." : "No loads assigned to you here."}
       >
-        <Table>
+        <ul className="divide-y lg:hidden" aria-label={seesAll ? "Loads" : "My loads"}>
+          {items.map((load) => (
+            <LoadCard key={load.id} load={load} seesAll={seesAll} canAssign={canAssign} />
+          ))}
+        </ul>
+        <Table containerClassName="hidden lg:block">
           <TableHeader>
             <TableRow>
               <TableHead>Load #</TableHead>
@@ -135,39 +204,11 @@ export default function LoadsPage() {
                 </TableCell>
                 {seesAll && (
                   <TableCell>
-                    {canAssign && isAssignableInline(load) ? (
-                      <DriverPicker
-                        load={load}
-                        trigger={
-                          <PickTrigger
-                            value={load.driver?.full_name}
-                            placeholder="Assign"
-                            aria-label={`Driver for load ${load.load_number}`}
-                          />
-                        }
-                      />
-                    ) : (
-                      (load.driver?.full_name ?? "—")
-                    )}
+                    <DriverCell load={load} canAssign={canAssign} />
                   </TableCell>
                 )}
                 <TableCell>
-                  {canAssign && isAssignableInline(load) ? (
-                    <TruckPicker
-                      load={load}
-                      trigger={
-                        <PickTrigger
-                          value={load.truck && `Unit ${load.truck.unit_number}`}
-                          placeholder="Assign"
-                          aria-label={`Truck for load ${load.load_number}`}
-                        />
-                      }
-                    />
-                  ) : load.truck ? (
-                    `Unit ${load.truck.unit_number}`
-                  ) : (
-                    "—"
-                  )}
+                  <TruckCell load={load} canAssign={canAssign} />
                 </TableCell>
                 <TableCell>{load.broker_name ?? "—"}</TableCell>
                 {seesAll && <TableCell className="text-right tabular-nums">{formatRate(load.rate)}</TableCell>}
@@ -177,7 +218,7 @@ export default function LoadsPage() {
         </Table>
       </TableState>
       {items.length > 0 && (
-        <div className="mt-4 flex items-center justify-between text-sm text-muted-foreground">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
           <span>
             Showing {items.length} of {total}
           </span>

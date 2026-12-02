@@ -101,7 +101,26 @@ function JoinRequestsScreen() {
         empty={data.length === 0}
         emptyText="No pending requests."
       >
-        <Table>
+        <ul className="divide-y md:hidden" aria-label="Join requests">
+          {data.map((request) => (
+            <li key={request.user_id} className="flex flex-col gap-3 p-4">
+              <div className="min-w-0">
+                <p className="font-medium">{request.full_name}</p>
+                <p className="truncate text-sm text-muted-foreground">{request.email}</p>
+                <p className="text-sm text-muted-foreground">
+                  {[request.phone, `Requested ${formatDateTime(request.requested_at)}`].filter(Boolean).join(" · ")}
+                </p>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="outline" onClick={() => open("reject", request)}>
+                  Reject
+                </Button>
+                <Button onClick={() => open("approve", request)}>Approve</Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <Table containerClassName="hidden md:block">
           <TableHeader>
             <TableRow>
               <TableHead>Name</TableHead>

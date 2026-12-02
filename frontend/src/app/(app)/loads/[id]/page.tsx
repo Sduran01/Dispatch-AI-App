@@ -352,11 +352,16 @@ export default function LoadDetailPage() {
         <StatusActions load={load} onConfirm={setConfirm} />
       </div>
 
+      {/* Below lg the two columns dissolve (contents) into one, ordered by importance on a phone. */}
       <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
-        <div className="flex flex-col gap-6">
-          <StopsCard stops={load.stops} />
-          <NotesCard load={load} />
-          <Card>
+        <div className="flex flex-col gap-6 max-lg:contents">
+          <div className="max-lg:order-2">
+            <StopsCard stops={load.stops} />
+          </div>
+          <div className="max-lg:order-3">
+            <NotesCard load={load} />
+          </div>
+          <Card className="max-lg:order-4">
             <CardHeader>
               <CardTitle>Documents</CardTitle>
             </CardHeader>
@@ -372,8 +377,8 @@ export default function LoadDetailPage() {
             </CardContent>
           </Card>
         </div>
-        <div className="flex flex-col gap-6">
-          <Card>
+        <div className="flex flex-col gap-6 max-lg:contents">
+          <Card className="max-lg:order-1">
             <CardHeader>
               <CardTitle>Assignment</CardTitle>
             </CardHeader>
@@ -413,7 +418,7 @@ export default function LoadDetailPage() {
               )}
             </CardContent>
           </Card>
-          <Card>
+          <Card className="max-lg:order-5">
             <CardHeader>
               <CardTitle>Details</CardTitle>
             </CardHeader>
@@ -426,7 +431,7 @@ export default function LoadDetailPage() {
               </dl>
             </CardContent>
           </Card>
-          <Card>
+          <Card className="max-lg:order-6">
             <CardHeader>
               <CardTitle>Broker</CardTitle>
             </CardHeader>

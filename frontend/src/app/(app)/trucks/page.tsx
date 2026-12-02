@@ -79,6 +79,31 @@ function TrucksScreen() {
     await refresh();
   }
 
+  function actions(truck: Truck) {
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon-sm" aria-label={`Actions for truck ${truck.unit_number}`}>
+            <MoreHorizontalIcon />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={() => setDialog({ kind: "edit", truck })}>Edit</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setDialog({ kind: "documents", truck })}>Documents</DropdownMenuItem>
+          {truck.is_active ? (
+            <DropdownMenuItem variant="destructive" onSelect={() => setDialog({ kind: "deactivate", truck })}>
+              Deactivate
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem onSelect={() => setDialog({ kind: "reactivate", truck })}>
+              Reactivate
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  }
+
   return (
     <>
       <PageHeader
@@ -97,7 +122,26 @@ function TrucksScreen() {
         empty={data.length === 0}
         emptyText={status === "inactive" ? "No inactive trucks." : "No trucks yet. Add your first truck."}
       >
-        <Table>
+        <ul className="divide-y md:hidden" aria-label="Trucks">
+          {data.map((truck) => (
+            <li key={truck.id} className="flex items-start gap-3 p-4">
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">Unit {truck.unit_number}</span>
+                  <ActiveBadge active={truck.is_active} />
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  {[truck.equipment_type && EQUIPMENT_LABELS[truck.equipment_type], truck.plate]
+                    .filter(Boolean)
+                    .join(" · ") || "No equipment or plate"}
+                </p>
+                {truck.vin && <p className="truncate font-mono text-xs text-muted-foreground">VIN {truck.vin}</p>}
+              </div>
+              {actions(truck)}
+            </li>
+          ))}
+        </ul>
+        <Table containerClassName="hidden md:block">
           <TableHeader>
             <TableRow>
               <TableHead>Unit</TableHead>
@@ -121,26 +165,7 @@ function TrucksScreen() {
                   <ActiveBadge active={truck.is_active} />
                 </TableCell>
                 <TableCell>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon-sm" aria-label={`Actions for truck ${truck.unit_number}`}>
-                        <MoreHorizontalIcon />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem onSelect={() => setDialog({ kind: "edit", truck })}>Edit</DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => setDialog({ kind: "documents", truck })}>Documents</DropdownMenuItem>
-                      {truck.is_active ? (
-                        <DropdownMenuItem variant="destructive" onSelect={() => setDialog({ kind: "deactivate", truck })}>
-                          Deactivate
-                        </DropdownMenuItem>
-                      ) : (
-                        <DropdownMenuItem onSelect={() => setDialog({ kind: "reactivate", truck })}>
-                          Reactivate
-                        </DropdownMenuItem>
-                      )}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  {actions(truck)}
                 </TableCell>
               </TableRow>
             ))}

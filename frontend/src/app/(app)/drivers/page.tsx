@@ -75,6 +75,31 @@ function DriversScreen() {
     await refresh();
   }
 
+  function actions(driver: Driver) {
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${driver.full_name}`}>
+            <MoreHorizontalIcon />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={() => setDialog({ kind: "edit", driver })}>Edit</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setDialog({ kind: "documents", driver })}>Documents</DropdownMenuItem>
+          {driver.is_active ? (
+            <DropdownMenuItem variant="destructive" onSelect={() => setDialog({ kind: "deactivate", driver })}>
+              Deactivate
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem onSelect={() => setDialog({ kind: "reactivate", driver })}>
+              Reactivate
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  }
+
   return (
     <>
       <PageHeader
@@ -97,7 +122,30 @@ function DriversScreen() {
             : "No drivers yet. Add one, or share your join code from the Organization page."
         }
       >
-        <Table>
+        <ul className="divide-y md:hidden" aria-label="Drivers">
+          {data.map((driver) => (
+            <li key={driver.id} className="flex items-start gap-3 p-4">
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">{driver.full_name}</span>
+                  <ActiveBadge active={driver.is_active} />
+                  {driver.user_id && <Badge variant="secondary">Has login</Badge>}
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  {[
+                    driver.phone,
+                    driver.cdl_number && `CDL ${driver.cdl_number}`,
+                    driver.current_truck && `Unit ${driver.current_truck.unit_number}`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") || "No phone, CDL, or truck"}
+                </p>
+              </div>
+              {actions(driver)}
+            </li>
+          ))}
+        </ul>
+        <Table containerClassName="hidden md:block">
           <TableHeader>
             <TableRow>
               <TableHead>Name</TableHead>
@@ -129,26 +177,7 @@ function DriversScreen() {
                   <ActiveBadge active={driver.is_active} />
                 </TableCell>
                 <TableCell>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${driver.full_name}`}>
-                        <MoreHorizontalIcon />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem onSelect={() => setDialog({ kind: "edit", driver })}>Edit</DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => setDialog({ kind: "documents", driver })}>Documents</DropdownMenuItem>
-                      {driver.is_active ? (
-                        <DropdownMenuItem variant="destructive" onSelect={() => setDialog({ kind: "deactivate", driver })}>
-                          Deactivate
-                        </DropdownMenuItem>
-                      ) : (
-                        <DropdownMenuItem onSelect={() => setDialog({ kind: "reactivate", driver })}>
-                          Reactivate
-                        </DropdownMenuItem>
-                      )}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  {actions(driver)}
                 </TableCell>
               </TableRow>
             ))}
